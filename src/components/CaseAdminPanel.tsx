@@ -195,7 +195,7 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
               <input className="input" value={draft.name} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </label>
             <label>
-              Price ({coin})
+              Price
               <input
                 className="input"
                 inputMode="numeric"
@@ -235,7 +235,7 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
             <div className="cb-editor__rowhead">
               <span>Name</span>
               <span>Image</span>
-              <span>Reward ({coin})</span>
+              <span>Reward</span>
               <span>Chance %</span>
               <span>Color</span>
               <span />
