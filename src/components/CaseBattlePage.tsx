@@ -40,7 +40,7 @@ const TILE = 90; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
 // the eye reads it as spinning the wrong way
-const MAX_CASES = 15; // cases in one battle (the cb_create database function must allow it too)
+const MAX_CASES = 50; // cases in one battle (the cb_create database function must allow it too)
 const SHOWN_ROUNDS = 5; // case chips visible above the reels
 // three spin types: slow, normal, fast. More tiles in the same time = a faster spin
 const STRIP_LENS = [18, 30, 44];
