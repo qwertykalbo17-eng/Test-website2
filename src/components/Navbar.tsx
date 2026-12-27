@@ -55,7 +55,6 @@ interface Props {
 /** The games are not listed here: they live in the Games menu (GamesMenu.tsx). */
 const LINKS: { page: Page; icon: string; label: string; short: string }[] = [
   { page: "market", icon: "market", label: "Marketplace", short: "Market" },
-  { page: "leaderboard", icon: "ranks", label: "Leaderboard", short: "Ranks" },
 ];
 
 export default function Navbar({

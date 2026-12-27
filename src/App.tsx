@@ -19,6 +19,7 @@ import AuthModal from "./components/AuthModal";
 import BattleModal from "./components/BattleModal";
 import ChristmasDecor from "./components/ChristmasDecor";
 import CaseBattlePage from "./components/CaseBattlePage";
+import Rain from "./components/Rain";
 import CrashPage from "./components/CrashPage";
 import HalloweenDecor from "./components/HalloweenDecor";
 import HistoryModal from "./components/HistoryModal";
@@ -384,6 +385,7 @@ export default function App() {
       />
 
       <main className="container">
+        <Rain loggedIn={!!user} onLogin={() => setAuthOpen(true)} onPaid={refreshProfile} onError={showToast} />
         {page === "casebattle" ? (
           <CaseBattlePage
             loggedIn={!!user}
