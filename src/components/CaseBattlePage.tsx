@@ -925,6 +925,7 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
 
   if (roomId != null) {
     return (
+      <div className="cb-page">
       <Room
         battleId={roomId}
         userId={userId}
@@ -938,11 +939,12 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
         onCoinsChanged={onCoinsChanged}
         onError={onError}
       />
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="cb-page">
       <div className="hero">
         <div>
           <h1>Case Battles</h1>
@@ -1019,6 +1021,6 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
       {creating && (
         <CreatePanel cases={cases} coins={coins} busy={busy} onCreate={create} onClose={() => setCreating(false)} />
       )}
-    </>
+    </div>
   );
 }

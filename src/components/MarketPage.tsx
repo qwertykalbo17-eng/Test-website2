@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useCoin } from "../coin";
 import type { InvItem, Item } from "../types";
 import { buyCoins, formatValue, img, sellCoins, sumValue } from "../utils";
+import "./market.css";
 
 export interface CartLine {
   name: string;
@@ -115,7 +116,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
   }
 
   return (
-    <>
+    <div className="market-page">
       <div className="hero">
         <div>
           <h1>Marketplace</h1>
@@ -293,6 +294,6 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }

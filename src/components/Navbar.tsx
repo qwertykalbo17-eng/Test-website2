@@ -72,6 +72,9 @@ export default function Navbar({
   onOpenInventory,
 }: Props) {
   const loggedIn = username !== null;
+  // coinflip is played with items; crash, wheel and case battles with coins; other pages show both
+  const showCoins = page !== "coinflip";
+  const showInventory = page !== "crash" && page !== "wheel" && page !== "casebattle";
 
   return (
     <>
@@ -112,24 +115,28 @@ export default function Navbar({
           <div className="navbar__user">
             {loggedIn ? (
               <>
-                <button
-                  type="button"
-                  className="profit-chip is-coins is-button"
-                  onClick={onOpenMarket}
-                  title="Open the marketplace"
-                >
-                  <span className="profit-chip__label">Coins</span>
-                  <span>{coinIcon} {formatValue(coins)}</span>
-                </button>
-                <button
-                  type="button"
-                  className="profit-chip is-neutral is-button"
-                  onClick={onOpenInventory}
-                  title="View inventory"
-                >
-                  <span className="profit-chip__label">Inventory</span>
-                  <span>💎 {formatValue(inventoryValue)}</span>
-                </button>
+                {showCoins && (
+                  <button
+                    type="button"
+                    className="profit-chip is-coins is-button"
+                    onClick={onOpenMarket}
+                    title="Open the marketplace"
+                  >
+                    <span className="profit-chip__label">Coins</span>
+                    <span>{coinIcon} {formatValue(coins)}</span>
+                  </button>
+                )}
+                {showInventory && (
+                  <button
+                    type="button"
+                    className="profit-chip is-neutral is-button"
+                    onClick={onOpenInventory}
+                    title="View inventory"
+                  >
+                    <span className="profit-chip__label">Inventory</span>
+                    <span>💎 {formatValue(inventoryValue)}</span>
+                  </button>
+                )}
                 <span className="navbar__name">{username}</span>
                 <button className="btn btn--ghost btn--sm" onClick={onLogout}>
                   Logout
