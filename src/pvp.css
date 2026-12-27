@@ -1869,3 +1869,8 @@ html, body { overflow-x: clip; }
 .wbet__boost-pill--50 { background: rgba(255, 150, 40, 0.22); color: #ffa13a; border: 1px solid rgba(255, 150, 40, 0.7); box-shadow: none; }
 .wbet--boost-50 { --bc: #ff9a1f; }
 .wbet--boost-50 .wbet__name small.is-boosted-mult { color: #ffa13a; text-shadow: 0 0 8px rgba(255, 140, 30, 0.6); }
+/* phones: no BloxyBet name in the top bar */
+@media (max-width: 800px) {
+  .navbar__left { display: none; }
+  .navbar__user { margin-left: auto; }
+}
