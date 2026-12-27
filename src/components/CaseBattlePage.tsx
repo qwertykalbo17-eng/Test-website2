@@ -35,7 +35,7 @@ interface Props {
 
 /* ---------- reel geometry (the reel spins from the bottom up) ---------- */
 
-const TILE = 140; // px, one reward tile
+const TILE = 90; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
 // the eye reads it as spinning the wrong way
