@@ -697,6 +697,22 @@ function CreatePanel({
           </button>
         </div>
 
+        <div className="cb-create__foot">
+          <span>
+            Cost per player:{" "}
+            <b>
+              {coin} {formatValue(cost)}
+            </b>
+          </span>
+          <button
+            className="btn btn--primary"
+            disabled={busy || picked.length === 0 || coins < cost}
+            onClick={() => onCreate(mode, variant, picked)}
+          >
+            {coins < cost ? "Not enough coins" : "Create battle"}
+          </button>
+        </div>
+
         <div className="cb-field">
           <label>Mode</label>
           <div className="cb-seg">
@@ -754,22 +770,6 @@ function CreatePanel({
               );
             })}
           </div>
-        </div>
-
-        <div className="cb-create__foot">
-          <span>
-            Cost per player:{" "}
-            <b>
-              {coin} {formatValue(cost)}
-            </b>
-          </span>
-          <button
-            className="btn btn--primary"
-            disabled={busy || picked.length === 0 || coins < cost}
-            onClick={() => onCreate(mode, variant, picked)}
-          >
-            {coins < cost ? "Not enough coins" : "Create battle"}
-          </button>
         </div>
       </div>
     </div>

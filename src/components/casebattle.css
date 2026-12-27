@@ -301,7 +301,7 @@
 .cb-picked__item img { width: 24px; height: 24px; object-fit: contain; }
 .cb-picked__item i { font-style: normal; }
 .cb-picked__item em { font-style: normal; color: var(--muted); }
-.cb-create__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.cb-create__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 
 /* ---------- admin editor ---------- */
 
