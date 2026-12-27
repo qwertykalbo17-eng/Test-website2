@@ -529,7 +529,11 @@ function Room({
                       color: pool.find((i) => i.name === x.name)?.color ?? DEFAULT_ITEM_COLOR,
                     }
                   : null;
-              const nudge = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() * 0.45; // stops a bit short, so the final slide also goes upward
+              const roll = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))();
+              // about half the spins "edge": the next item almost reaches the line, then the reel slips back.
+              // The rest stop a bit short, so the final slide goes upward. The result is the same either way
+              const edge = roll < 0.5;
+              const nudge = edge ? -(0.4 + roll * 0.14) : (roll - 0.5) * 0.9;
               return (
                 <div className="cb-reel" key={slot}>
                   {p ? (
@@ -545,7 +549,7 @@ function Room({
                       landIdx={step >= 0 && landing ? (quick ? FAST_STRIP_LEN : STRIP_LEN) - 1 - LAND : null}
                       animate={step >= 0 && step < R}
                       ms={quick ? FAST_SPIN_MS : SPIN_MS}
-                      settle={quick ? FAST_SETTLE_MS : SETTLE_MS}
+                      settle={(quick ? FAST_SETTLE_MS : SETTLE_MS) * (edge ? 1.8 : 1)}
                       landed={landed > curRound && step >= 0}
                       nudge={nudge}
                     />
