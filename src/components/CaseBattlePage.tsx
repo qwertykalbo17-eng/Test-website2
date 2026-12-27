@@ -1,0 +1,926 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCoin } from "../coin";
+import {
+  MODES,
+  cbCallBots,
+  cbCancel,
+  cbCreate,
+  cbGet,
+  cbJoin,
+  cbListCases,
+  cbLobby,
+  tierOfChance,
+  type CbBattle,
+  type CbCase,
+  type CbLobby,
+  type CbMode,
+  type CbVariant,
+} from "../caseBattleApi";
+import { formatValue } from "../utils";
+import CaseAdminPanel from "./CaseAdminPanel";
+import Pic from "./Pic";
+import "./casebattle.css";
+
+interface Props {
+  loggedIn: boolean;
+  /** the logged-in user's id ("" when nobody is logged in) */
+  userId: string;
+  coins: number;
+  isAdmin: boolean;
+  onLogin: () => void;
+  /** reload the coin balance */
+  onCoinsChanged: () => void;
+  onError: (message: string) => void;
+}
+
+/* ---------- reel geometry (the reel spins from the top down) ---------- */
+
+const TILE = 88; // px, one reward tile
+const VIEW = 3; // tiles visible
+const STRIP_LEN = 40; // tiles in one spin
+const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
+
+const SPIN_MS = 5200;
+const HOLD_MS = 1300;
+const FAST_SPIN_MS = 1300;
+const FAST_HOLD_MS = 450;
+
+interface ReelItem {
+  name: string;
+  image: string;
+  value: number;
+  tier: number;
+  chance: number;
+}
+
+function hashSeed(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Small seeded random generator: every viewer sees the same filler tiles for the same battle. */
+function mulberry32(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickWeighted(pool: ReelItem[], rnd: () => number): ReelItem {
+  const total = pool.reduce((s, i) => s + i.chance, 0);
+  let r = rnd() * total;
+  for (const it of pool) {
+    r -= it.chance;
+    if (r <= 0) return it;
+  }
+  return pool[pool.length - 1];
+}
+
+function buildTiles(seed: string, pool: ReelItem[], landing: ReelItem | null, prev: ReelItem | null): ReelItem[] {
+  const rnd = mulberry32(hashSeed(seed));
+  const safe = pool.length ? pool : landing ? [landing] : [{ name: "?", image: "", value: 0, tier: 0, chance: 1 }];
+  const tiles = Array.from({ length: STRIP_LEN }, () => pickWeighted(safe, rnd));
+  if (landing) tiles[LAND] = landing;
+  if (prev) tiles[STRIP_LEN - 1] = prev; // the new spin starts on what the last spin landed on: no jump
+  return tiles;
+}
+
+/* ---------- one vertical reel ---------- */
+
+function Strip({
+  tiles,
+  landIdx,
+  animate,
+  ms,
+  landed,
+  nudge,
+}: {
+  tiles: ReelItem[];
+  landIdx: number | null;
+  animate: boolean;
+  ms: number;
+  landed: boolean;
+  nudge: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const V = TILE * VIEW;
+  const restIdx = landIdx ?? Math.floor(tiles.length / 2);
+  const ty0 = V / 2 - (tiles.length - 0.5) * TILE;
+  const ty1 = V / 2 - (restIdx + 0.5 + (landIdx != null ? nudge : 0)) * TILE;
+
+  // decided once, when the strip appears
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!animate || landIdx == null) {
+      el.style.transition = "none";
+      el.style.transform = `translateY(${ty1}px)`;
+      return;
+    }
+    el.style.transition = "none";
+    el.style.transform = `translateY(${ty0}px)`;
+    void el.offsetHeight;
+    const id = requestAnimationFrame(() => {
+      el.style.transition = `transform ${ms}ms cubic-bezier(0.08, 0.62, 0.12, 1)`;
+      el.style.transform = `translateY(${ty1}px)`;
+    });
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="cb-strip" ref={ref}>
+      {tiles.map((t, i) => (
+        <div
+          key={i}
+          className={`cb-tile cb-tile--t${t.tier} ${landed && i === landIdx ? "is-landed" : ""}`}
+          style={{ height: TILE }}
+        >
+          <Pic src={t.image} fallback="◆" />
+          <span className="cb-tile__name">{t.name}</span>
+          <b className="cb-tile__val">{formatValue(t.value)}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- helpers ---------- */
+
+function useCases() {
+  const [cases, setCases] = useState<CbCase[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const reload = useCallback(async () => {
+    try {
+      setCases(await cbListCases(false));
+    } catch (e) {
+      console.error("Error loading cases:", e);
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { cases, loaded, reload };
+}
+
+function itemPool(bc: CbBattle["cases"][number], cases: CbCase[], pulls: CbBattle["pulls"]): ReelItem[] {
+  const c = cases.find((x) => x.id === bc.case_id);
+  if (c && c.items.length) {
+    const tot = c.items.reduce((s, i) => s + i.chance, 0);
+    return c.items.map((i) => ({ name: i.name, image: i.image, value: i.value, chance: i.chance, tier: tierOfChance(i.chance, tot) }));
+  }
+  // the case was deleted: use what was pulled in that round as filler
+  const seen = new Map<string, ReelItem>();
+  for (const p of pulls.filter((x) => x.round === bc.round)) {
+    if (!seen.has(p.name)) seen.set(p.name, { name: p.name, image: p.image, value: p.value, chance: 1, tier: 0 });
+  }
+  return [...seen.values()];
+}
+
+function modeSeats(mode: CbMode) {
+  return MODES.find((m) => m.id === mode)?.seats ?? 2;
+}
+
+function teamOf(mode: CbMode, slot: number) {
+  return mode === "2v2" ? Math.floor(slot / 2) : slot;
+}
+
+function Chips({ battle }: { battle: CbBattle }) {
+  return (
+    <>
+      <span className="cb-chip">{battle.mode}</span>
+      <span className={`cb-chip ${battle.variant === "crazy" ? "cb-chip--crazy" : "cb-chip--normal"}`}>
+        {battle.variant === "crazy" ? "CRAZY" : "NORMAL"}
+      </span>
+    </>
+  );
+}
+
+function CaseThumbs({ battle }: { battle: CbBattle }) {
+  // group repeated cases: "Starter ×3"
+  const groups: { name: string; image: string; n: number }[] = [];
+  for (const c of battle.cases) {
+    const g = groups.find((x) => x.name === c.name);
+    if (g) g.n++;
+    else groups.push({ name: c.name, image: c.image, n: 1 });
+  }
+  return (
+    <div className="cb-thumbs">
+      {groups.map((g) => (
+        <span className="cb-thumb" key={g.name} title={g.name}>
+          <Pic src={g.image} />
+          {g.n > 1 && <em>×{g.n}</em>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- the room (one battle) ---------- */
+
+function Room({
+  battleId,
+  userId,
+  loggedIn,
+  coins,
+  cases,
+  fast,
+  onToggleFast,
+  onBack,
+  onLogin,
+  onCoinsChanged,
+  onError,
+}: {
+  battleId: number;
+  userId: string;
+  loggedIn: boolean;
+  coins: number;
+  cases: CbCase[];
+  fast: boolean;
+  onToggleFast: () => void;
+  onBack: () => void;
+  onLogin: () => void;
+  onCoinsChanged: () => void;
+  onError: (m: string) => void;
+}) {
+  const coin = useCoin();
+  const [battle, setBattle] = useState<CbBattle | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(-1); // -1 = not started, r = round r is spinning, R = all rounds shown
+  const [landed, setLanded] = useState(0); // rounds whose result is on screen
+
+  const fastRef = useRef(fast);
+  fastRef.current = fast;
+  const animateRef = useRef<boolean | null>(null); // decided from the first answer for this battle
+  const startedRef = useRef(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const statusRef = useRef<string>("waiting");
+  const coinsCb = useRef(onCoinsChanged);
+  coinsCb.current = onCoinsChanged;
+
+  const clearTimers = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+
+  // a different battle: start from scratch
+  useEffect(() => {
+    clearTimers();
+    setBattle(null);
+    setMissing(false);
+    setStep(-1);
+    setLanded(0);
+    animateRef.current = null;
+    startedRef.current = false;
+    statusRef.current = "waiting";
+    return clearTimers;
+  }, [battleId]);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await cbGet(battleId);
+      if (!res.battle) {
+        setMissing(true);
+        return;
+      }
+      const b = res.battle;
+      if (animateRef.current === null) {
+        animateRef.current =
+          b.status === "waiting" || (b.status === "done" && b.started_at != null && res.now - b.started_at < 4000);
+      }
+      statusRef.current = b.status;
+      setBattle(b);
+    } catch (e) {
+      console.error("Error loading battle:", e);
+    }
+  }, [battleId]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(() => {
+      if (!document.hidden && statusRef.current === "waiting") load();
+    }, 1500);
+    return () => clearInterval(t);
+  }, [load]);
+
+  // play the battle once it is done
+  useEffect(() => {
+    if (!battle || battle.status !== "done" || startedRef.current) return;
+    startedRef.current = true;
+    const R = battle.cases.length;
+    if (!animateRef.current) {
+      setStep(R);
+      setLanded(R);
+      return;
+    }
+    const play = (r: number) => {
+      setStep(r);
+      const spin = fastRef.current ? FAST_SPIN_MS : SPIN_MS;
+      const hold = fastRef.current ? FAST_HOLD_MS : HOLD_MS;
+      timers.current.push(setTimeout(() => setLanded(r + 1), spin));
+      timers.current.push(
+        setTimeout(() => {
+          if (r + 1 >= R) {
+            setStep(R);
+            coinsCb.current();
+          } else play(r + 1);
+        }, spin + hold),
+      );
+    };
+    timers.current.push(setTimeout(() => play(0), 450));
+  }, [battle]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try {
+      await fn();
+      await load();
+      onCoinsChanged();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const R = battle?.cases.length ?? 0;
+  const seats = battle?.slots ?? 2;
+  const done = battle?.status === "done";
+  const pulls = battle?.pulls ?? [];
+
+  const pullOf = useCallback(
+    (round: number, slot: number) => pulls.find((p) => p.round === round && p.slot === slot) ?? null,
+    [pulls],
+  );
+
+  // everything a reel needs, per round
+  const pools = useMemo(
+    () => (battle ? battle.cases.map((bc) => itemPool(bc, cases, pulls)) : []),
+    [battle, cases, pulls],
+  );
+
+  if (missing) {
+    return (
+      <section className="panel">
+        <p className="muted">This battle is gone.</p>
+        <button className="btn btn--ghost" onClick={onBack}>
+          Back to battles
+        </button>
+      </section>
+    );
+  }
+  if (!battle) return <section className="panel muted">Loading battle…</section>;
+
+  const me = battle.players.find((p) => p.user_id === userId && userId !== "");
+  const isCreator = battle.creator_id === userId && userId !== "";
+  const free = Array.from({ length: seats }, (_, s) => s).filter((s) => !battle.players.some((p) => p.slot === s));
+  const curRound = Math.max(0, Math.min(step, R - 1));
+  const finished = done && landed >= R;
+  const winners = battle.players.filter((p) => battle.winners.includes(p.team));
+  const myWin = me && battle.winners.includes(me.team);
+
+  const totalFor = (slot: number) => {
+    let t = 0;
+    for (let r = 1; r <= Math.min(landed, R); r++) t += pullOf(r, slot)?.value ?? 0;
+    return t;
+  };
+
+  return (
+    <div className={`cb-room ${battle.variant === "crazy" ? "is-crazy" : ""}`}>
+      <div className="cb-room__top">
+        <button className="btn btn--ghost btn--sm" onClick={onBack}>
+          ← Battles
+        </button>
+        <div className="cb-room__title">
+          <Chips battle={battle} />
+          <span className="cb-room__cost">
+            {coin} {formatValue(battle.cost)} each
+          </span>
+          {finished && <span className="cb-room__pot">Pot {coin} {formatValue(battle.pot)}</span>}
+        </div>
+        <button className={`btn btn--sm cb-fast ${fast ? "is-on" : ""}`} onClick={onToggleFast} title="Skip the slow spin">
+          ⚡ Fast spin {fast ? "ON" : "OFF"}
+        </button>
+      </div>
+
+      <div className="cb-rounds">
+        {battle.cases.map((c, i) => (
+          <span
+            key={i}
+            className={`cb-round ${done && step === i ? "is-now" : ""} ${done && landed > i ? "is-done" : ""}`}
+            title={c.name}
+          >
+            <Pic src={c.image} />
+            <span>{c.name}</span>
+          </span>
+        ))}
+      </div>
+
+      <p className="cb-rule muted">
+        {battle.variant === "crazy" ? "Crazy: the LOWEST total wins everything." : "Normal: the HIGHEST total wins everything."}
+        {battle.mode === "2v2" ? " Teams add their totals together and split the win." : ""}
+      </p>
+
+      <div className="cb-cols" style={{ gridTemplateColumns: `repeat(${seats}, minmax(0, 1fr))` }}>
+        {Array.from({ length: seats }, (_, slot) => {
+          const p = battle.players.find((x) => x.slot === slot);
+          const team = teamOf(battle.mode, slot);
+          const isWinner = finished && battle.winners.includes(team);
+          const isLoser = finished && !isWinner;
+          const landing = done && p ? pullOf(curRound + 1, slot) : null;
+          const prevPull = done && p && curRound > 0 ? pullOf(curRound, slot) : null;
+          const pool = pools[curRound] ?? [];
+          const toItem = (x: typeof landing): ReelItem | null =>
+            x
+              ? {
+                  name: x.name,
+                  image: x.image,
+                  value: x.value,
+                  chance: 1,
+                  tier: pool.find((i) => i.name === x.name)?.tier ?? 0,
+                }
+              : null;
+          const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.6;
+          return (
+            <div
+              key={slot}
+              className={`cb-col cb-col--team${team % 2} ${isWinner ? "is-winner" : ""} ${isLoser ? "is-loser" : ""} ${
+                p?.user_id && p.user_id === userId ? "is-me" : ""
+              }`}
+            >
+              <div className="cb-col__head">
+                {battle.mode === "2v2" && <small>TEAM {team + 1}</small>}
+                <b>{p ? p.name : "Empty seat"}</b>
+                {p?.is_bot && <small>BOT</small>}
+                <span className="cb-col__total">{done ? formatValue(totalFor(slot)) : "–"}</span>
+              </div>
+
+              <div className="cb-reel" style={{ height: TILE * VIEW }}>
+                {p ? (
+                  <Strip
+                    key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
+                    tiles={buildTiles(
+                      `${battle.id}:${curRound}:${slot}`,
+                      pool,
+                      step >= 0 ? toItem(landing) : null,
+                      step >= 0 ? toItem(prevPull) : null,
+                    )}
+                    landIdx={step >= 0 && landing ? LAND : null}
+                    animate={step >= 0 && step < R && animateRef.current === true && !(step === R)}
+                    ms={fast ? FAST_SPIN_MS : SPIN_MS}
+                    landed={landed > curRound && step >= 0}
+                    nudge={nudge}
+                  />
+                ) : (
+                  <div className="cb-seat">
+                    {battle.status === "waiting" && !me && free.includes(slot) ? (
+                      loggedIn ? (
+                        <button
+                          className="btn btn--primary"
+                          disabled={busy || coins < battle.cost}
+                          onClick={() => act(() => cbJoin(battle.id, slot))}
+                        >
+                          Join · {coin} {formatValue(battle.cost)}
+                        </button>
+                      ) : (
+                        <button className="btn btn--primary" onClick={onLogin}>
+                          Log in to join
+                        </button>
+                      )
+                    ) : (
+                      <span className="muted">{battle.status === "waiting" ? "Waiting…" : "—"}</span>
+                    )}
+                  </div>
+                )}
+                {p && (
+                  <>
+                    <div className="cb-reel__line" aria-hidden="true" />
+                    <div className="cb-reel__fade cb-reel__fade--top" aria-hidden="true" />
+                    <div className="cb-reel__fade cb-reel__fade--bottom" aria-hidden="true" />
+                  </>
+                )}
+              </div>
+
+              <div className="cb-col__pulls">
+                {done &&
+                  Array.from({ length: Math.min(landed, R) }, (_, r) => {
+                    const x = pullOf(r + 1, slot);
+                    return x ? (
+                      <span className="cb-mini" key={r} title={`${x.name} (${x.value})`}>
+                        <Pic src={x.image} fallback="◆" />
+                        <b>{formatValue(x.value)}</b>
+                      </span>
+                    ) : null;
+                  })}
+              </div>
+
+              {finished && p && (
+                <div className={`cb-col__result ${isWinner ? "is-win" : ""}`}>
+                  {isWinner ? `WON ${coin} ${formatValue(p.payout ?? 0)}` : "LOST"}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {battle.status === "waiting" && (
+        <div className="cb-actions">
+          <span className="muted">
+            {battle.players.length}/{seats} players · waiting for others…
+          </span>
+          {isCreator && (
+            <>
+              <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => act(() => cbCallBots(battle.id))}>
+                🤖 Call bots
+              </button>
+              <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => act(() => cbCancel(battle.id))}>
+                Cancel & refund
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {battle.status === "cancelled" && <p className="cb-banner">This battle was cancelled. Everyone got their coins back.</p>}
+
+      {finished && (
+        <div className={`cb-banner ${myWin ? "is-win" : ""}`}>
+          {winners.length > 0 && (
+            <>
+              <b>{[...new Set(winners.map((w) => w.name))].join(" & ")}</b>{" "}
+              {battle.winners.length > 1 ? "tied and split" : "won"} {coin} {formatValue(battle.pot)}
+            </>
+          )}
+          {me && <span className="cb-banner__me">{myWin ? " — that's you! 🎉" : ""}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- create a battle ---------- */
+
+function CreatePanel({
+  cases,
+  coins,
+  busy,
+  onCreate,
+  onClose,
+}: {
+  cases: CbCase[];
+  coins: number;
+  busy: boolean;
+  onCreate: (mode: CbMode, variant: CbVariant, ids: number[]) => void;
+  onClose: () => void;
+}) {
+  const coin = useCoin();
+  const [mode, setMode] = useState<CbMode>("1v1");
+  const [variant, setVariant] = useState<CbVariant>("normal");
+  const [picked, setPicked] = useState<number[]>([]);
+
+  const cost = picked.reduce((s, id) => s + (cases.find((c) => c.id === id)?.price ?? 0), 0);
+  const add = (id: number) => setPicked((p) => (p.length >= 6 ? p : [...p, id]));
+  const removeAt = (i: number) => setPicked((p) => p.filter((_, k) => k !== i));
+
+  return (
+    <div className="cb-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="cb-create panel">
+        <div className="cb-create__head">
+          <h2>Create battle</h2>
+          <button className="btn btn--ghost btn--sm" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="cb-field">
+          <label>Mode</label>
+          <div className="cb-seg">
+            {MODES.map((m) => (
+              <button key={m.id} className={mode === m.id ? "is-on" : ""} onClick={() => setMode(m.id)}>
+                <b>{m.label}</b>
+                <small>{m.blurb}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="cb-field">
+          <label>Game type</label>
+          <div className="cb-seg">
+            <button className={variant === "normal" ? "is-on" : ""} onClick={() => setVariant("normal")}>
+              <b>Normal</b>
+              <small>Highest total wins</small>
+            </button>
+            <button className={`cb-seg--crazy ${variant === "crazy" ? "is-on" : ""}`} onClick={() => setVariant("crazy")}>
+              <b>Crazy</b>
+              <small>Lowest total wins</small>
+            </button>
+          </div>
+        </div>
+
+        <div className="cb-field">
+          <label>Cases (click to add, up to 6)</label>
+          {cases.length === 0 ? (
+            <p className="muted">No cases yet. {`An admin can add them under "Manage cases".`}</p>
+          ) : (
+            <div className="cb-case-grid">
+              {cases.map((c) => (
+                <button key={c.id} className="cb-case" onClick={() => add(c.id)} disabled={picked.length >= 6}>
+                  <Pic src={c.image} />
+                  <b>{c.name}</b>
+                  <span>
+                    {coin} {formatValue(c.price)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="cb-field">
+          <label>Your battle ({picked.length}/6)</label>
+          <div className="cb-picked">
+            {picked.length === 0 && <span className="muted">Nothing picked yet</span>}
+            {picked.map((id, i) => {
+              const c = cases.find((x) => x.id === id);
+              return (
+                <button key={i} className="cb-picked__item" onClick={() => removeAt(i)} title="Remove">
+                  <Pic src={c?.image} />
+                  <span>{c?.name}</span>
+                  <em>✕</em>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="cb-create__foot">
+          <span>
+            Cost per player:{" "}
+            <b>
+              {coin} {formatValue(cost)}
+            </b>
+          </span>
+          <button
+            className="btn btn--primary"
+            disabled={busy || picked.length === 0 || coins < cost}
+            onClick={() => onCreate(mode, variant, picked)}
+          >
+            {coins < cost ? "Not enough coins" : "Create battle"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- lobby ---------- */
+
+function BattleCard({
+  b,
+  userId,
+  loggedIn,
+  coins,
+  busy,
+  onOpen,
+  onJoin,
+}: {
+  b: CbBattle;
+  userId: string;
+  loggedIn: boolean;
+  coins: number;
+  busy: boolean;
+  onOpen: () => void;
+  onJoin: () => void;
+}) {
+  const coin = useCoin();
+  const seats = modeSeats(b.mode);
+  const mine = userId !== "" && b.players.some((p) => p.user_id === userId);
+  const open = b.status === "waiting";
+  return (
+    <div className={`cb-card ${b.variant === "crazy" ? "is-crazy" : ""}`}>
+      <div className="cb-card__top">
+        <Chips battle={b} />
+        <span className="cb-card__cost">
+          {coin} {formatValue(b.cost)}
+        </span>
+      </div>
+      <CaseThumbs battle={b} />
+      <div className="cb-card__seats">
+        {Array.from({ length: seats }, (_, s) => {
+          const p = b.players.find((x) => x.slot === s);
+          const win = b.status === "done" && b.winners.includes(teamOf(b.mode, s));
+          return (
+            <span key={s} className={`cb-seatchip ${p ? "is-taken" : ""} ${win ? "is-win" : ""}`} title={p?.name ?? "Open seat"}>
+              {p ? p.name.slice(0, 2).toUpperCase() : "+"}
+            </span>
+          );
+        })}
+      </div>
+      <div className="cb-card__actions">
+        {open ? (
+          <>
+            {!mine && loggedIn && (
+              <button className="btn btn--primary btn--sm" disabled={busy || coins < b.cost} onClick={onJoin}>
+                Join
+              </button>
+            )}
+            <button className="btn btn--ghost btn--sm" onClick={onOpen}>
+              {mine ? "Open" : "View"}
+            </button>
+          </>
+        ) : (
+          <button className="btn btn--ghost btn--sm" onClick={onOpen}>
+            Watch · pot {coin} {formatValue(b.pot)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- the page ---------- */
+
+export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLogin, onCoinsChanged, onError }: Props) {
+  const [roomId, setRoomId] = useState<number | null>(null);
+  const [lobby, setLobby] = useState<CbLobby | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { cases, loaded, reload } = useCases();
+  const [fast, setFast] = useState(() => {
+    try {
+      return localStorage.getItem("cb_fast") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleFast = () =>
+    setFast((f) => {
+      const n = !f;
+      try {
+        localStorage.setItem("cb_fast", n ? "1" : "0");
+      } catch {
+        /* private window: the choice just is not remembered */
+      }
+      return n;
+    });
+
+  const loadLobby = useCallback(async () => {
+    try {
+      setLobby(await cbLobby());
+    } catch (e) {
+      console.error("Error loading battles:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (roomId != null) return;
+    loadLobby();
+    const t = setInterval(() => {
+      if (!document.hidden) loadLobby();
+    }, 2500);
+    return () => clearInterval(t);
+  }, [roomId, loadLobby]);
+
+  async function create(mode: CbMode, variant: CbVariant, ids: number[]) {
+    setBusy(true);
+    try {
+      const id = await cbCreate(mode, variant, ids);
+      setCreating(false);
+      onCoinsChanged();
+      setRoomId(id);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function quickJoin(b: CbBattle) {
+    const taken = new Set(b.players.map((p) => p.slot));
+    const slot = Array.from({ length: modeSeats(b.mode) }, (_, s) => s).find((s) => !taken.has(s));
+    if (slot == null) return;
+    setBusy(true);
+    try {
+      await cbJoin(b.id, slot);
+      onCoinsChanged();
+      setRoomId(b.id);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+      loadLobby();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (roomId != null) {
+    return (
+      <Room
+        battleId={roomId}
+        userId={userId}
+        loggedIn={loggedIn}
+        coins={coins}
+        cases={cases}
+        fast={fast}
+        onToggleFast={toggleFast}
+        onBack={() => setRoomId(null)}
+        onLogin={onLogin}
+        onCoinsChanged={onCoinsChanged}
+        onError={onError}
+      />
+    );
+  }
+
+  return (
+    <>
+      <div className="hero">
+        <div>
+          <h1>Case Battles</h1>
+          <p className="muted">Open cases against other players. Highest total takes it all (or lowest, in Crazy).</p>
+        </div>
+        <div className="hero__actions">
+          <button className={`btn btn--sm cb-fast ${fast ? "is-on" : ""}`} onClick={toggleFast}>
+            ⚡ Fast spin {fast ? "ON" : "OFF"}
+          </button>
+          <button className="btn btn--primary" onClick={() => (loggedIn ? setCreating(true) : onLogin())}>
+            Create battle
+          </button>
+        </div>
+      </div>
+
+      {isAdmin && <CaseAdminPanel onChanged={reload} onError={onError} />}
+
+      <section className="panel">
+        <div className="panel__head">
+          <h2>Open battles</h2>
+          <span className="muted">{lobby ? `${lobby.open.length} waiting` : ""}</span>
+        </div>
+        {!lobby ? (
+          <p className="muted">Loading…</p>
+        ) : lobby.open.length === 0 ? (
+          <p className="muted">
+            No open battles.{" "}
+            {loaded && cases.length === 0
+              ? isAdmin
+                ? "Add your first case under “Manage cases” above."
+                : "No cases have been added yet."
+              : "Create one!"}
+          </p>
+        ) : (
+          <div className="cb-grid">
+            {lobby.open.map((b) => (
+              <BattleCard
+                key={b.id}
+                b={b}
+                userId={userId}
+                loggedIn={loggedIn}
+                coins={coins}
+                busy={busy}
+                onOpen={() => setRoomId(b.id)}
+                onJoin={() => quickJoin(b)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {lobby && lobby.recent.length > 0 && (
+        <section className="panel">
+          <div className="panel__head">
+            <h2>Recent battles</h2>
+          </div>
+          <div className="cb-grid">
+            {lobby.recent.map((b) => (
+              <BattleCard
+                key={b.id}
+                b={b}
+                userId={userId}
+                loggedIn={loggedIn}
+                coins={coins}
+                busy={busy}
+                onOpen={() => setRoomId(b.id)}
+                onJoin={() => undefined}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {creating && (
+        <CreatePanel cases={cases} coins={coins} busy={busy} onCreate={create} onClose={() => setCreating(false)} />
+      )}
+    </>
+  );
+}
