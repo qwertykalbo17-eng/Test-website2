@@ -113,7 +113,8 @@ export const cbCreate = (mode: CbMode, variant: CbVariant, caseIds: number[]) =>
 
 export const cbJoin = (id: number, slot: number) => rpc<number>("cb_join", { p_battle: id, p_slot: slot });
 
-export const cbCallBots = (id: number) => rpc<number>("cb_call_bots", { p_battle: id });
+/** Add one bot to the given empty seat. */
+export const cbCallBots = (id: number, slot: number) => rpc<number>("cb_call_bots", { p_battle: id, p_slot: slot });
 
 export const cbCancel = (id: number) => rpc<void>("cb_cancel", { p_battle: id });
 

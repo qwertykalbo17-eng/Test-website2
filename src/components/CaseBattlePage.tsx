@@ -566,8 +566,8 @@ function Room({
                           </button>
                         )
                       ) : battle.status === "waiting" && isCreator && free.includes(slot) ? (
-                        <button className="btn btn--primary" disabled={busy} onClick={() => act(() => cbCallBots(battle.id))}>
-                          Call bots
+                        <button className="btn btn--primary" disabled={busy} onClick={() => act(() => cbCallBots(battle.id, slot))}>
+                          Call bot
                         </button>
                       ) : (
                         <span className="muted">{battle.status === "waiting" ? "Waiting…" : "—"}</span>
