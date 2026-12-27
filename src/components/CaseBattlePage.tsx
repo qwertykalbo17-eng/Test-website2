@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCoin } from "../coin";
 import {
   MODES,
@@ -39,6 +39,8 @@ const TILE = 88; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
 // the eye reads it as spinning the wrong way (bottom to top)
+const MAX_CASES = 15; // cases in one battle (the cb_create database function must allow it too)
+const SHOWN_ROUNDS = 5; // case chips visible above the reels
 const STRIP_LEN = 30;
 const FAST_STRIP_LEN = 17;
 const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
@@ -392,8 +394,8 @@ function Room({
   const free = Array.from({ length: seats }, (_, s) => s).filter((s) => !battle.players.some((p) => p.slot === s));
   const curRound = Math.max(0, Math.min(step, R - 1));
   const finished = done && landed >= R;
-  const winners = battle.players.filter((p) => battle.winners.includes(p.team));
-  const myWin = me && battle.winners.includes(me.team);
+  // the chip row slides so the case being opened stays in the middle
+  const firstShown = Math.max(0, Math.min(curRound - Math.floor(SHOWN_ROUNDS / 2), R - SHOWN_ROUNDS));
 
   const totalFor = (slot: number) => {
     let t = 0;
@@ -420,16 +422,24 @@ function Room({
       </div>
 
       <div className="cb-rounds">
-        {battle.cases.map((c, i) => (
-          <span
-            key={i}
-            className={`cb-round ${done && step === i ? "is-now" : ""} ${done && landed > i ? "is-done" : ""}`}
-            title={c.name}
-          >
-            <Pic src={c.image} />
-            <span>{c.name}</span>
+        {battle.cases.slice(firstShown, firstShown + SHOWN_ROUNDS).map((c, k) => {
+          const i = firstShown + k;
+          return (
+            <span
+              key={i}
+              className={`cb-round ${done && step === i ? "is-now" : ""} ${done && landed > i ? "is-done" : ""}`}
+              title={c.name}
+            >
+              <Pic src={c.image} />
+              <span>{c.name}</span>
+            </span>
+          );
+        })}
+        {R > SHOWN_ROUNDS && (
+          <span className="cb-rounds__count">
+            {curRound + 1}/{R}
           </span>
-        ))}
+        )}
       </div>
 
       <p className="cb-rule muted">
@@ -456,7 +466,10 @@ function Room({
                   tier: pool.find((i) => i.name === x.name)?.tier ?? 0,
                 }
               : null;
-          const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.6;
+          const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.16;
+          const spinning = done && !!p && step >= 0 && step < R && landed <= curRound && animateRef.current === true;
+          const hit = done && !!p && step >= 0 && landed > curRound;
+          const hitTier = hit ? (toItem(landing)?.tier ?? 0) : 0;
           return (
             <div
               key={slot}
@@ -471,7 +484,10 @@ function Room({
                 <span className="cb-col__total">{done ? formatValue(totalFor(slot)) : "–"}</span>
               </div>
 
-              <div className="cb-reel" style={{ height: TILE * VIEW }}>
+              <div
+                className={`cb-reel ${spinning ? "is-spinning" : ""} ${hit ? `is-hit cb-reel--t${hitTier}` : ""}`}
+                style={{ height: TILE * VIEW, "--ms": `${quick ? FAST_SPIN_MS : SPIN_MS}ms` } as CSSProperties}
+              >
                 {p ? (
                   <Strip
                     key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
@@ -514,6 +530,8 @@ function Room({
                     <div className="cb-reel__line" aria-hidden="true" />
                     <div className="cb-reel__fade cb-reel__fade--top" aria-hidden="true" />
                     <div className="cb-reel__fade cb-reel__fade--bottom" aria-hidden="true" />
+                    {spinning && <div className="cb-reel__sweep" key={`sweep-${curRound}`} aria-hidden="true" />}
+                    {hit && <div className="cb-burst" key={`burst-${curRound}`} aria-hidden="true" />}
                   </>
                 )}
               </div>
@@ -561,17 +579,6 @@ function Room({
 
       {battle.status === "cancelled" && <p className="cb-banner">This battle was cancelled. Everyone got their coins back.</p>}
 
-      {finished && (
-        <div className={`cb-banner ${myWin ? "is-win" : ""}`}>
-          {winners.length > 0 && (
-            <>
-              <b>{[...new Set(winners.map((w) => w.name))].join(" & ")}</b>{" "}
-              {battle.winners.length > 1 ? "tied and split" : "won"} {coin} {formatValue(battle.pot)}
-            </>
-          )}
-          {me && <span className="cb-banner__me">{myWin ? " — that's you! 🎉" : ""}</span>}
-        </div>
-      )}
     </div>
   );
 }
@@ -597,7 +604,7 @@ function CreatePanel({
   const [picked, setPicked] = useState<number[]>([]);
 
   const cost = picked.reduce((s, id) => s + (cases.find((c) => c.id === id)?.price ?? 0), 0);
-  const add = (id: number) => setPicked((p) => (p.length >= 6 ? p : [...p, id]));
+  const add = (id: number) => setPicked((p) => (p.length >= MAX_CASES ? p : [...p, id]));
   const removeAt = (i: number) => setPicked((p) => p.filter((_, k) => k !== i));
 
   return (
@@ -637,13 +644,13 @@ function CreatePanel({
         </div>
 
         <div className="cb-field">
-          <label>Cases (click to add, up to 6)</label>
+          <label>Cases (click to add, up to {MAX_CASES})</label>
           {cases.length === 0 ? (
             <p className="muted">No cases yet. {`An admin can add them under "Manage cases".`}</p>
           ) : (
             <div className="cb-case-grid">
               {cases.map((c) => (
-                <button key={c.id} className="cb-case" onClick={() => add(c.id)} disabled={picked.length >= 6}>
+                <button key={c.id} className="cb-case" onClick={() => add(c.id)} disabled={picked.length >= MAX_CASES}>
                   <Pic src={c.image} />
                   <b>{c.name}</b>
                   <span>
@@ -656,7 +663,7 @@ function CreatePanel({
         </div>
 
         <div className="cb-field">
-          <label>Your battle ({picked.length}/6)</label>
+          <label>Your battle ({picked.length}/{MAX_CASES})</label>
           <div className="cb-picked">
             {picked.length === 0 && <span className="muted">Nothing picked yet</span>}
             {picked.map((id, i) => {
