@@ -77,7 +77,7 @@
 .cb-row__value b { font-size: 18px; }
 .cb-row__value span { font-size: 12px; color: var(--muted); }
 .cb-boxes { display: flex; align-items: center; gap: 10px; }
-.cb-box { display: grid; place-items: center; width: 56px; height: 56px; }
+.cb-box { display: grid; place-items: center; width: 76px; height: 76px; }
 .cb-box img { width: 100%; height: 100%; object-fit: contain; }
 .cb-boxes__more { font-size: 15px; color: var(--muted); }
 .cb-row__seats { display: flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -367,7 +367,7 @@
   .cb-row__main { flex-wrap: wrap; gap: 10px; padding-right: 8px; }
   .cb-row__status { display: none; }
   .cb-row__value { padding-left: 10px; min-width: 80px; }
-  .cb-box { width: 40px; height: 40px; }
+  .cb-box { width: 54px; height: 54px; }
   .cb-row__seats { margin: 0 auto; }
   .cb-face { width: 32px; height: 32px; }
   .cb-row__actions { flex-direction: row; width: 100%; padding-left: 10px; }

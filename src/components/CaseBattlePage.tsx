@@ -613,7 +613,7 @@ function Room({
             >
               <div className="cb-player">
                 <span className="cb-player__avatar" style={{ borderColor: PLAYER_COLORS[slot % PLAYER_COLORS.length] }}>
-                  {p ? p.name.slice(0, 2).toUpperCase() : "?"}
+                  {p ? p.name.slice(0, 1).toUpperCase() : "?"}
                 </span>
                 <span className="cb-player__info">
                   <b>{p ? p.name : "Empty seat"}</b>
@@ -829,7 +829,7 @@ function BattleCard({
                   style={p ? { borderColor: PLAYER_COLORS[s % PLAYER_COLORS.length] } : undefined}
                   title={p?.name ?? "Open seat"}
                 >
-                  {p ? p.name.slice(0, 2).toUpperCase() : "+"}
+                  {p ? p.name.slice(0, 1).toUpperCase() : "+"}
                 </span>
               </Fragment>
             );
