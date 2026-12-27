@@ -37,6 +37,11 @@ export function NavIcon({ name, size = 16 }: { name: string; size?: number }) {
   );
 }
 
+/** The normal gold coin is drawn in the site green; theme icons (snowflake, candy) stay as they are. */
+export function CoinMark({ icon }: { icon: string }) {
+  return icon === "\u{1FA99}" ? <NavIcon name="coinflip" /> : <span>{icon}</span>;
+}
+
 interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
@@ -50,6 +55,8 @@ interface Props {
   onLogin: () => void;
   onLogout: () => void;
   onOpenInventory: () => void;
+  /** the rain chip, shown before the balance */
+  rain?: ReactNode;
 }
 
 /** The games are not listed here: they live in the Games menu (GamesMenu.tsx). */
@@ -69,6 +76,7 @@ export default function Navbar({
   onLogin,
   onLogout,
   onOpenInventory,
+  rain,
 }: Props) {
   const loggedIn = username !== null;
   // coinflip is played with items; crash, wheel and case battles with coins; other pages show both
@@ -112,6 +120,7 @@ export default function Navbar({
           </nav>
 
           <div className="navbar__user">
+            {rain}
             {loggedIn ? (
               <>
                 {showCoins && (
@@ -122,7 +131,8 @@ export default function Navbar({
                     title="Open the marketplace"
                   >
                     <span className="profit-chip__label">Coins</span>
-                    <span>{coinIcon} {formatValue(coins)}</span>
+                    <CoinMark icon={coinIcon} />
+                    <span>{formatValue(coins)}</span>
                   </button>
                 )}
                 {showInventory && (

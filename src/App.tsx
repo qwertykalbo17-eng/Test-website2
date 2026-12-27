@@ -371,6 +371,7 @@ export default function App() {
       {ACTIVE_THEME === "christmas" && <ChristmasDecor />}
 
       <Navbar
+        rain={<Rain loggedIn={!!user} onLogin={() => setAuthOpen(true)} onPaid={refreshProfile} onError={showToast} />}
         page={page}
         onNavigate={setPage}
         username={user ? username : null}
@@ -385,7 +386,6 @@ export default function App() {
       />
 
       <main className="container">
-        <Rain loggedIn={!!user} onLogin={() => setAuthOpen(true)} onPaid={refreshProfile} onError={showToast} />
         {page === "casebattle" ? (
           <CaseBattlePage
             loggedIn={!!user}

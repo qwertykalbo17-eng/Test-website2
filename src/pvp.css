@@ -323,7 +323,7 @@
 /* ---------- Marketplace, coins ---------- */
 
 .profit-chip.is-coins {
-  color: #ffd54a;
+  color: var(--accent);
 }
 .market-balance {
   display: flex;

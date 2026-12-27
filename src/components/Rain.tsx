@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCoin } from "../coin";
 import { supabase } from "../supabase";
 import { formatValue } from "../utils";
+import { CoinMark } from "./Navbar";
 import "./rain.css";
 
 interface State {
@@ -66,21 +67,21 @@ export default function Rain({ loggedIn, onLogin, onPaid, onError }: Props) {
   const wait = open ? left : Math.max(0, left - JOIN_SECONDS);
   const clock = `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`;
 
+  const last = state.last_players > 0 ? `Last rain: ${formatValue(state.last_share)} each to ${state.last_players}` : "Rain";
+
   return (
-    <div className={`rain ${open ? "is-open" : ""}`}>
-      <div className="rain__pot">
-        <span>Rain</span>
-        <b>
-          {coin} {formatValue(state.pot)}
-        </b>
-      </div>
-      <span className="rain__info">
-        {open ? `${state.players} joined · ends in ${clock}` : `Opens in ${clock}`}
-        {!open && state.last_players > 0 && ` · last rain: ${formatValue(state.last_share)} each to ${state.last_players}`}
+    <div className={`rain ${open ? "is-open" : ""}`} title={open ? `${state.players} joined` : last}>
+      <span className="rain__label">Rain</span>
+      <span className="rain__pot">
+        <CoinMark icon={coin} />
+        {formatValue(state.pot)}
       </span>
-      <button className="btn btn--primary btn--sm" disabled={!open || state.joined} onClick={join}>
-        {state.joined ? "Joined" : "Join rain"}
-      </button>
+      <span className="rain__time">{clock}</span>
+      {open && (
+        <button className="btn btn--primary btn--sm" disabled={state.joined} onClick={join}>
+          {state.joined ? "Joined" : "Join"}
+        </button>
+      )}
     </div>
   );
 }
