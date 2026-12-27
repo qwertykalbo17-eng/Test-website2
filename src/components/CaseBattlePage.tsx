@@ -198,6 +198,27 @@ function Strip({
 
 /* ---------- helpers ---------- */
 
+/** A coin amount that counts up or down when it changes. */
+function CountingValue({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const current = useRef(value);
+  useEffect(() => {
+    const from = current.current;
+    if (from === value) return;
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start) / 1200));
+      current.current = Math.round(from + (value - from) * (1 - (1 - k) ** 3));
+      setShown(current.current);
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{formatValue(shown)}</>;
+}
+
 function useCases() {
   const [cases, setCases] = useState<CbCase[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -584,7 +605,9 @@ function Room({
                 <span className="cb-player__info">
                   <b>{p ? p.name : "Empty seat"}</b>
                   <span>
-                    {coin} {done ? formatValue(totalFor(slot)) : "–"}
+                    {coin}{" "}
+                    {/* at the end the coins move to the winners: they show their share of the pot, losers 0 */}
+                    {done ? <CountingValue value={finished && p ? (p.payout ?? 0) : totalFor(slot)} /> : "–"}
                   </span>
                 </span>
                 <span className="cb-player__tags">
