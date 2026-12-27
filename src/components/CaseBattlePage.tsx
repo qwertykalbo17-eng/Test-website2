@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCoin } from "../coin";
 import {
   DEFAULT_ITEM_COLOR,
@@ -270,22 +270,18 @@ function Chips({ battle }: { battle: CbBattle }) {
   );
 }
 
+/** The 3 most expensive boxes of a battle, then "+N" for the rest. */
 function CaseThumbs({ battle }: { battle: CbBattle }) {
-  // group repeated cases: "Starter ×3"
-  const groups: { name: string; image: string; n: number }[] = [];
-  for (const c of battle.cases) {
-    const g = groups.find((x) => x.name === c.name);
-    if (g) g.n++;
-    else groups.push({ name: c.name, image: c.image, n: 1 });
-  }
+  const top = [...battle.cases].sort((a, b) => b.price - a.price).slice(0, 3);
+  const extra = battle.cases.length - top.length;
   return (
-    <div className="cb-thumbs">
-      {groups.map((g) => (
-        <span className="cb-thumb" key={g.name} title={g.name}>
-          <Pic src={g.image} />
-          {g.n > 1 && <em>×{g.n}</em>}
+    <div className="cb-boxes">
+      {top.map((c) => (
+        <span className="cb-box" key={c.round} title={c.name}>
+          <Pic src={c.image} />
         </span>
       ))}
+      {extra > 0 && <b className="cb-boxes__more">+{extra}</b>}
     </div>
   );
 }
@@ -804,42 +800,47 @@ function BattleCard({
   const mine = userId !== "" && b.players.some((p) => p.user_id === userId);
   const open = b.status === "waiting";
   return (
-    <div className={`cb-card ${b.variant === "crazy" ? "is-crazy" : ""}`}>
-      <div className="cb-card__top">
-        <Chips battle={b} />
-        <span className="cb-card__cost">
-          {coin} {formatValue(b.cost)}
-        </span>
-      </div>
-      <CaseThumbs battle={b} />
-      <div className="cb-card__seats">
-        {Array.from({ length: seats }, (_, s) => {
-          const p = b.players.find((x) => x.slot === s);
-          const win = b.status === "done" && b.winners.includes(teamOf(b.mode, s));
-          return (
-            <span key={s} className={`cb-seatchip ${p ? "is-taken" : ""} ${win ? "is-win" : ""}`} title={p?.name ?? "Open seat"}>
-              {p ? p.name.slice(0, 2).toUpperCase() : "+"}
-            </span>
-          );
-        })}
-      </div>
-      <div className="cb-card__actions">
-        {open ? (
-          <>
-            {!mine && loggedIn && (
-              <button className="btn btn--primary btn--sm" disabled={busy || coins < b.cost} onClick={onJoin}>
-                Join
-              </button>
-            )}
-            <button className="btn btn--ghost btn--sm" onClick={onOpen}>
-              {mine ? "Open" : "View"}
-            </button>
-          </>
-        ) : (
-          <button className="btn btn--ghost btn--sm" onClick={onOpen}>
-            Watch · pot {coin} {formatValue(b.pot)}
+    <div className={`cb-row ${b.variant === "crazy" ? "is-crazy" : ""}`}>
+      <div className="cb-row__main">
+        <span className="cb-row__status">{open ? "Open" : "Ended"}</span>
+        <div className="cb-row__value">
+          <b>
+            {coin} {formatValue(open ? b.cost * seats : b.pot)}
+          </b>
+          <span>Total Value</span>
+        </div>
+        <CaseThumbs battle={b} />
+        <div className="cb-row__seats">
+          {Array.from({ length: seats }, (_, s) => {
+            const p = b.players.find((x) => x.slot === s);
+            const win = b.status === "done" && b.winners.includes(teamOf(b.mode, s));
+            return (
+              <Fragment key={s}>
+                {s > 0 && teamOf(b.mode, s) !== teamOf(b.mode, s - 1) && <i className="cb-row__vs">{"\u2694\uFE0E"}</i>}
+                <span
+                  className={`cb-face ${p ? "is-taken" : ""} ${win ? "is-win" : ""}`}
+                  style={p ? { borderColor: PLAYER_COLORS[s % PLAYER_COLORS.length] } : undefined}
+                  title={p?.name ?? "Open seat"}
+                >
+                  {p ? p.name.slice(0, 2).toUpperCase() : "+"}
+                </span>
+              </Fragment>
+            );
+          })}
+        </div>
+        <div className="cb-row__actions">
+          <button className="btn btn--primary btn--sm" disabled={!open || mine || !loggedIn || busy || coins < b.cost} onClick={onJoin}>
+            {open ? <>Join · {coin} {formatValue(b.cost)}</> : "Join battle"}
           </button>
-        )}
+          <button className="btn btn--ghost btn--sm" onClick={onOpen}>
+            View battle
+          </button>
+        </div>
+      </div>
+      <div className="cb-row__foot">
+        <span>{"\u2694\uFE0E"} {b.mode} · {b.variant === "crazy" ? "Crazy" : "Normal"}</span>
+        <span>{seats} Players</span>
+        <span>{b.cases.length} {b.cases.length === 1 ? "Round" : "Rounds"}</span>
       </div>
     </div>
   );
@@ -957,16 +958,12 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
 
       {isAdmin && <CaseAdminPanel onChanged={reload} onError={onError} />}
 
-      <section className="panel">
-        <div className="panel__head">
-          <h2>Open battles</h2>
-          <span className="muted">{lobby ? `${lobby.open.length} waiting` : ""}</span>
-        </div>
+      <div className="cb-list">
         {!lobby ? (
           <p className="muted">Loading…</p>
-        ) : lobby.open.length === 0 ? (
+        ) : lobby.open.length + lobby.recent.length === 0 ? (
           <p className="muted">
-            No open battles.{" "}
+            No battles yet.{" "}
             {loaded && cases.length === 0
               ? isAdmin
                 ? "Add your first case under “Manage cases” above."
@@ -974,44 +971,20 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
               : "Create one!"}
           </p>
         ) : (
-          <div className="cb-grid">
-            {lobby.open.map((b) => (
-              <BattleCard
-                key={b.id}
-                b={b}
-                userId={userId}
-                loggedIn={loggedIn}
-                coins={coins}
-                busy={busy}
-                onOpen={() => setRoomId(b.id)}
-                onJoin={() => quickJoin(b)}
-              />
-            ))}
-          </div>
+          [...lobby.open, ...lobby.recent].map((b) => (
+            <BattleCard
+              key={b.id}
+              b={b}
+              userId={userId}
+              loggedIn={loggedIn}
+              coins={coins}
+              busy={busy}
+              onOpen={() => setRoomId(b.id)}
+              onJoin={() => quickJoin(b)}
+            />
+          ))
         )}
-      </section>
-
-      {lobby && lobby.recent.length > 0 && (
-        <section className="panel">
-          <div className="panel__head">
-            <h2>Recent battles</h2>
-          </div>
-          <div className="cb-grid">
-            {lobby.recent.map((b) => (
-              <BattleCard
-                key={b.id}
-                b={b}
-                userId={userId}
-                loggedIn={loggedIn}
-                coins={coins}
-                busy={busy}
-                onOpen={() => setRoomId(b.id)}
-                onJoin={() => undefined}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      </div>
 
       {creating && (
         <CreatePanel cases={cases} coins={coins} busy={busy} onCreate={create} onClose={() => setCreating(false)} />
