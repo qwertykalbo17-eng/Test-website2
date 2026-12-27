@@ -20,6 +20,7 @@ import BattleModal from "./components/BattleModal";
 import ChristmasDecor from "./components/ChristmasDecor";
 import CaseBattlePage from "./components/CaseBattlePage";
 import Rain from "./components/Rain";
+import { MaintenanceAdmin, MaintenanceNotice, useMaintenance } from "./components/Maintenance";
 import CrashPage from "./components/CrashPage";
 import HalloweenDecor from "./components/HalloweenDecor";
 import HistoryModal from "./components/HistoryModal";
@@ -86,6 +87,7 @@ export default function App() {
   const [crashAuto, setCrashAuto] = useState(false);
   /** case battle winnings already paid by the database but still spinning on screen */
   const [hiddenWin, setHiddenWin] = useState(0);
+  const { mode, reload: reloadMode } = useMaintenance();
   const wheel = useWheel(page === "wheel");
   // while Auto bet is on, keep the round fresh (fast) on every page so no round is missed
   const crash = useCrash(page === "crash" || crashAuto);
@@ -353,7 +355,22 @@ export default function App() {
     });
   }
 
-  if (!ready) return <div className="splash">Loading…</div>;
+  if (!ready || mode === null) return <div className="splash">Loading…</div>;
+
+  // the site is closed: only admins get past this screen
+  if (mode === "site" && !data.isAdmin) {
+    return (
+      <main className="container">
+        <MaintenanceNotice title="Under maintenance" text="We’ll be back soon." />
+        <div style={{ textAlign: "center" }}>
+          <button className="btn btn--ghost btn--sm" onClick={() => (user ? logout() : setAuthOpen(true))}>
+            {user ? "Logout" : "Admin login"}
+          </button>
+        </div>
+        <AuthModal open={authOpen && !user} onClose={() => setAuthOpen(false)} onLogin={login} onSignup={signup} />
+      </main>
+    );
+  }
 
   /** Guests can look around; anything that needs an account opens the login popup. */
   function requireLogin(action: () => void) {
@@ -386,7 +403,16 @@ export default function App() {
       />
 
       <main className="container">
-        {page === "casebattle" ? (
+        {mode !== "off" && (
+          <p className="muted" style={{ textAlign: "center" }}>
+            Maintenance: betting is closed{data.isAdmin ? " for players (you can still play)" : ""}.
+          </p>
+        )}
+        {page === "admin" && data.isAdmin && <MaintenanceAdmin mode={mode} onChanged={reloadMode} onError={showToast} />}
+
+        {mode === "games" && !data.isAdmin && ["coinflip", "wheel", "crash", "casebattle"].includes(page) ? (
+          <MaintenanceNotice title="Games are paused" text="They’ll be back after maintenance." />
+        ) : page === "casebattle" ? (
           <CaseBattlePage
             loggedIn={!!user}
             userId={user?.id ?? ""}
