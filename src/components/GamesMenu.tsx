@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Page } from "./Navbar";
+import { NavIcon, type Page } from "./Navbar";
 
-export const GAMES: { page: Page; icon: string; label: string; blurb: string }[] = [
-  { page: "crash", icon: "🚀", label: "Crash", blurb: "Cash out before it flies off" },
-  { page: "wheel", icon: "🎡", label: "Wheel", blurb: "Spin with boosts and Crazy Time" },
-  { page: "coinflip", icon: "🪙", label: "Coinflip", blurb: "Heads or tails, 1v1" },
-  { page: "casebattle", icon: "📦", label: "Case Battle", blurb: "Open cases against others" },
+export const GAMES: { page: Page; label: string; blurb: string }[] = [
+  { page: "crash", label: "Crash", blurb: "Cash out before it flies off" },
+  { page: "wheel", label: "Wheel", blurb: "Spin with boosts and Crazy Time" },
+  { page: "coinflip", label: "Coinflip", blurb: "Heads or tails, 1v1" },
+  { page: "casebattle", label: "Case Battle", blurb: "Open cases against others" },
 ];
 
 export const GAME_PAGES: Page[] = GAMES.map((g) => g.page);
@@ -28,7 +28,6 @@ export default function GamesMenu({ page, onNavigate, variant }: Props) {
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const btnRef = useRef<HTMLButtonElement>(null);
   const active = GAME_PAGES.includes(page);
-  const current = GAMES.find((g) => g.page === page);
 
   function toggle() {
     if (!open && btnRef.current) {
@@ -70,7 +69,7 @@ export default function GamesMenu({ page, onNavigate, variant }: Props) {
             }}
           >
             <span className="games-menu__icon" aria-hidden="true">
-              {g.icon}
+              <NavIcon name={g.page} size={22} />
             </span>
             <span className="games-menu__text">
               <b>{g.label}</b>
@@ -87,8 +86,8 @@ export default function GamesMenu({ page, onNavigate, variant }: Props) {
     return (
       <>
         <button ref={btnRef} className={`tabbar__item ${active ? "is-active" : ""}`} onClick={toggle} aria-expanded={open}>
-          <span className="tabbar__icon">{current?.icon ?? "🎮"}</span>
-          <span>{current?.label ?? "Games"}</span>
+          <NavIcon name="games" size={22} />
+          <span>Games</span>
         </button>
         {menu}
       </>
@@ -105,7 +104,8 @@ export default function GamesMenu({ page, onNavigate, variant }: Props) {
         aria-expanded={open}
         title="Games"
       >
-        <span aria-hidden="true">{current?.icon ?? "🎮"}</span> <span className="nav-link__text">{current?.label ?? "Games"}</span>
+        <NavIcon name="games" />
+        <span className="nav-link__text">Games</span>
         <span className="games-caret" aria-hidden="true">
           ▾
         </span>

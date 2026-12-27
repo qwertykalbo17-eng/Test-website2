@@ -37,7 +37,10 @@ interface Props {
 
 const TILE = 88; // px, one reward tile
 const VIEW = 3; // tiles visible
-const STRIP_LEN = 40; // tiles in one spin
+// tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
+// the eye reads it as spinning the wrong way (bottom to top)
+const STRIP_LEN = 30;
+const FAST_STRIP_LEN = 17;
 const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
 
 const SPIN_MS = 5200;
@@ -83,12 +86,12 @@ function pickWeighted(pool: ReelItem[], rnd: () => number): ReelItem {
   return pool[pool.length - 1];
 }
 
-function buildTiles(seed: string, pool: ReelItem[], landing: ReelItem | null, prev: ReelItem | null): ReelItem[] {
+function buildTiles(seed: string, len: number, pool: ReelItem[], landing: ReelItem | null, prev: ReelItem | null): ReelItem[] {
   const rnd = mulberry32(hashSeed(seed));
   const safe = pool.length ? pool : landing ? [landing] : [{ name: "?", image: "", value: 0, tier: 0, chance: 1 }];
-  const tiles = Array.from({ length: STRIP_LEN }, () => pickWeighted(safe, rnd));
+  const tiles = Array.from({ length: len }, () => pickWeighted(safe, rnd));
   if (landing) tiles[LAND] = landing;
-  if (prev) tiles[STRIP_LEN - 1] = prev; // the new spin starts on what the last spin landed on: no jump
+  if (prev) tiles[len - 2] = prev; // the new spin starts on what the last spin landed on: no jump
   return tiles;
 }
 
@@ -112,7 +115,7 @@ function Strip({
   const ref = useRef<HTMLDivElement>(null);
   const V = TILE * VIEW;
   const restIdx = landIdx ?? Math.floor(tiles.length / 2);
-  const ty0 = V / 2 - (tiles.length - 0.5) * TILE;
+  const ty0 = V / 2 - (tiles.length - 1.5) * TILE; // one tile is left below, so there is no empty gap
   const ty1 = V / 2 - (restIdx + 0.5 + (landIdx != null ? nudge : 0)) * TILE;
 
   // decided once, when the strip appears
@@ -128,7 +131,7 @@ function Strip({
     el.style.transform = `translateY(${ty0}px)`;
     void el.offsetHeight;
     const id = requestAnimationFrame(() => {
-      el.style.transition = `transform ${ms}ms cubic-bezier(0.08, 0.62, 0.12, 1)`;
+      el.style.transition = `transform ${ms}ms cubic-bezier(0.25, 0.5, 0.35, 1)`;
       el.style.transform = `translateY(${ty1}px)`;
     });
     return () => cancelAnimationFrame(id);
@@ -259,6 +262,7 @@ function Room({
   const [step, setStep] = useState(-1); // -1 = not started, r = round r is spinning, R = all rounds shown
   const [landed, setLanded] = useState(0); // rounds whose result is on screen
 
+  const [quick, setQuick] = useState(false); // the speed of the round that is spinning
   const fastRef = useRef(fast);
   fastRef.current = fast;
   const animateRef = useRef<boolean | null>(null); // decided from the first answer for this battle
@@ -324,9 +328,11 @@ function Room({
       return;
     }
     const play = (r: number) => {
+      const isFast = fastRef.current;
+      setQuick(isFast);
       setStep(r);
-      const spin = fastRef.current ? FAST_SPIN_MS : SPIN_MS;
-      const hold = fastRef.current ? FAST_HOLD_MS : HOLD_MS;
+      const spin = isFast ? FAST_SPIN_MS : SPIN_MS;
+      const hold = isFast ? FAST_HOLD_MS : HOLD_MS;
       timers.current.push(setTimeout(() => setLanded(r + 1), spin));
       timers.current.push(
         setTimeout(() => {
@@ -471,13 +477,14 @@ function Room({
                     key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
                     tiles={buildTiles(
                       `${battle.id}:${curRound}:${slot}`,
+                      quick ? FAST_STRIP_LEN : STRIP_LEN,
                       pool,
                       step >= 0 ? toItem(landing) : null,
                       step >= 0 ? toItem(prevPull) : null,
                     )}
                     landIdx={step >= 0 && landing ? LAND : null}
                     animate={step >= 0 && step < R && animateRef.current === true && !(step === R)}
-                    ms={fast ? FAST_SPIN_MS : SPIN_MS}
+                    ms={quick ? FAST_SPIN_MS : SPIN_MS}
                     landed={landed > curRound && step >= 0}
                     nudge={nudge}
                   />

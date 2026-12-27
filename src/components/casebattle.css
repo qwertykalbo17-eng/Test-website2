@@ -38,7 +38,8 @@
 .games-menu__item:hover { background: var(--surface-2); }
 .games-menu__item.is-active { background: rgba(0, 245, 180, 0.1); }
 .games-menu__item.is-active b { color: var(--accent); }
-.games-menu__icon { font-size: 22px; width: 28px; text-align: center; }
+.games-menu__icon { display: grid; place-items: center; width: 28px; color: var(--muted); }
+.games-menu__item.is-active .games-menu__icon { color: var(--accent); }
 .games-menu__text { display: flex; flex-direction: column; line-height: 1.25; }
 .games-menu__text b { font-size: 14px; }
 .games-menu__text small { color: var(--muted); font-size: 12px; }
