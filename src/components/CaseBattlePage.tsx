@@ -4,7 +4,6 @@ import {
   DEFAULT_ITEM_COLOR,
   MODES,
   cbCallBots,
-  cbCancel,
   cbCreate,
   cbGet,
   cbJoin,
@@ -570,6 +569,10 @@ function Room({
                             Log in to join
                           </button>
                         )
+                      ) : battle.status === "waiting" && isCreator && free.includes(slot) ? (
+                        <button className="btn btn--primary" disabled={busy} onClick={() => act(() => cbCallBots(battle.id))}>
+                          Call bots
+                        </button>
                       ) : (
                         <span className="muted">{battle.status === "waiting" ? "Waiting…" : "—"}</span>
                       )}
@@ -655,16 +658,6 @@ function Room({
           <span className="muted">
             {battle.players.length}/{seats} players · waiting for others…
           </span>
-          {isCreator && (
-            <>
-              <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => act(() => cbCallBots(battle.id))}>
-                🤖 Call bots
-              </button>
-              <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => act(() => cbCancel(battle.id))}>
-                Cancel & refund
-              </button>
-            </>
-          )}
         </div>
       )}
 
