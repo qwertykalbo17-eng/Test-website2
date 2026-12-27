@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCoin } from "../coin";
 import {
+  DEFAULT_ITEM_COLOR,
   MODES,
   cbCallBots,
   cbCancel,
@@ -9,7 +10,6 @@ import {
   cbJoin,
   cbListCases,
   cbLobby,
-  tierOfChance,
   type CbBattle,
   type CbCase,
   type CbLobby,
@@ -35,18 +35,16 @@ interface Props {
 
 /* ---------- reel geometry (the reel spins from the top down) ---------- */
 
-const TILE = 120; // px, one reward tile
+const TILE = 140; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
 // the eye reads it as spinning the wrong way (bottom to top)
 const MAX_CASES = 15; // cases in one battle (the cb_create database function must allow it too)
 const SHOWN_ROUNDS = 5; // case chips visible above the reels
 const STRIP_LEN = 30;
-const FAST_STRIP_LEN = 17;
+const FAST_STRIP_LEN = 14;
 const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
 
-// shown under the item on the line (tier comes from the drop chance; 0 = unknown)
-const RARITY = ["", "Common", "Uncommon", "Rare", "Epic", "Legendary"];
 const PLAYER_COLORS = ["#ff4d7d", "#3ea6ff", "#ffb020", "#7dff5c"];
 
 const SPIN_MS = 5200;
@@ -61,7 +59,7 @@ interface ReelItem {
   name: string;
   image: string;
   value: number;
-  tier: number;
+  color: string;
   chance: number;
 }
 
@@ -97,7 +95,7 @@ function pickWeighted(pool: ReelItem[], rnd: () => number): ReelItem {
 
 function buildTiles(seed: string, len: number, pool: ReelItem[], landing: ReelItem | null, prev: ReelItem | null): ReelItem[] {
   const rnd = mulberry32(hashSeed(seed));
-  const safe = pool.length ? pool : landing ? [landing] : [{ name: "?", image: "", value: 0, tier: 0, chance: 1 }];
+  const safe = pool.length ? pool : landing ? [landing] : [{ name: "?", image: "", value: 0, color: DEFAULT_ITEM_COLOR, chance: 1 }];
   const tiles = Array.from({ length: len }, () => pickWeighted(safe, rnd));
   if (landing) tiles[LAND] = landing;
   if (prev) tiles[len - 2] = prev; // the new spin starts on what the last spin landed on: no jump
@@ -182,13 +180,12 @@ function Strip({
       {tiles.map((t, i) => (
         <div
           key={i}
-          className={`cb-tile cb-tile--t${t.tier} ${landed && i === landIdx ? "is-landed" : ""}`}
-          style={{ height: TILE }}
+          className={`cb-tile ${landed && i === landIdx ? "is-landed" : ""}`}
+          style={{ height: TILE, "--tb": t.color } as CSSProperties}
         >
           <Pic src={t.image} fallback="◆" />
           <div className="cb-tile__info">
             <span className="cb-tile__name">{t.name}</span>
-            <small className="cb-tile__rarity">{RARITY[t.tier]}</small>
             <b className="cb-tile__val">
               {coin} {formatValue(t.value)}
             </b>
@@ -222,13 +219,12 @@ function useCases() {
 function itemPool(bc: CbBattle["cases"][number], cases: CbCase[], pulls: CbBattle["pulls"]): ReelItem[] {
   const c = cases.find((x) => x.id === bc.case_id);
   if (c && c.items.length) {
-    const tot = c.items.reduce((s, i) => s + i.chance, 0);
-    return c.items.map((i) => ({ name: i.name, image: i.image, value: i.value, chance: i.chance, tier: tierOfChance(i.chance, tot) }));
+    return c.items.map((i) => ({ name: i.name, image: i.image, value: i.value, chance: i.chance, color: i.color || DEFAULT_ITEM_COLOR }));
   }
   // the case was deleted: use what was pulled in that round as filler
   const seen = new Map<string, ReelItem>();
   for (const p of pulls.filter((x) => x.round === bc.round)) {
-    if (!seen.has(p.name)) seen.set(p.name, { name: p.name, image: p.image, value: p.value, chance: 1, tier: 0 });
+    if (!seen.has(p.name)) seen.set(p.name, { name: p.name, image: p.image, value: p.value, chance: 1, color: DEFAULT_ITEM_COLOR });
   }
   return [...seen.values()];
 }
@@ -507,10 +503,10 @@ function Room({
                       image: x.image,
                       value: x.value,
                       chance: 1,
-                      tier: pool.find((i) => i.name === x.name)?.tier ?? 0,
+                      color: pool.find((i) => i.name === x.name)?.color ?? DEFAULT_ITEM_COLOR,
                     }
                   : null;
-              const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.8; // anywhere on the tile
+              const nudge = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() * 0.45; // stops a bit short, so the final slide also goes downward
               return (
                 <div className="cb-reel" key={slot}>
                   {p ? (
@@ -593,8 +589,6 @@ function Room({
                 </span>
                 <span className="cb-player__tags">
                   {battle.mode === "2v2" && <small>TEAM {team + 1}</small>}
-                  {p?.is_bot && <small>BOT</small>}
-                  {finished && p && <small className={isWinner ? "is-win" : ""}>{isWinner ? "WON" : "LOST"}</small>}
                 </span>
               </div>
 
@@ -609,7 +603,7 @@ function Room({
                 // no percentage when the case was deleted: its real chances are unknown
                 const known = item && cases.some((c) => c.id === battle.cases[r].case_id);
                 return (
-                  <div className={`cb-pull cb-tile--t${item?.tier ?? 0}`} key={r} title={x.name}>
+                  <div className="cb-pull" key={r} title={x.name} style={{ "--tb": item?.color ?? DEFAULT_ITEM_COLOR } as CSSProperties}>
                     <Pic src={x.image} fallback="◆" />
                     <span className="cb-pull__info">
                       <b>{x.name}</b>

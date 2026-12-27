@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useCoin } from "../coin";
-import { cbAdminDeleteCase, cbAdminSaveCase, cbListCases, type CbCase } from "../caseBattleApi";
+import { DEFAULT_ITEM_COLOR, cbAdminDeleteCase, cbAdminSaveCase, cbListCases, type CbCase } from "../caseBattleApi";
 import Pic from "./Pic";
 import { formatValue } from "../utils";
 
@@ -15,6 +15,7 @@ interface Row {
   image: string;
   value: string;
   chance: string;
+  color: string;
 }
 
 interface Draft {
@@ -27,7 +28,7 @@ interface Draft {
   items: Row[];
 }
 
-const emptyRow = (): Row => ({ name: "", image: "", value: "", chance: "" });
+const emptyRow = (): Row => ({ name: "", image: "", value: "", chance: "", color: DEFAULT_ITEM_COLOR });
 
 const emptyDraft = (): Draft => ({
   id: null,
@@ -46,7 +47,7 @@ const toDraft = (c: CbCase): Draft => ({
   image: c.image,
   active: c.active,
   sort: String(c.sort),
-  items: c.items.map((i) => ({ name: i.name, image: i.image, value: String(i.value), chance: String(i.chance) })),
+  items: c.items.map((i) => ({ name: i.name, image: i.image, value: String(i.value), chance: String(i.chance), color: i.color || DEFAULT_ITEM_COLOR })),
 });
 
 /** Admin only: create, edit and delete the cases (name, price, picture, rewards + their % chance). */
@@ -122,6 +123,7 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
           image: r.image.trim(),
           value: Math.floor(num(r.value)),
           chance: num(r.chance),
+          color: r.color,
         })),
       });
       setDraft(null);
@@ -235,6 +237,7 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
               <span>Image</span>
               <span>Reward ({coin})</span>
               <span>Chance %</span>
+              <span>Color</span>
               <span />
             </div>
             {draft.items.map((r, i) => (
@@ -257,6 +260,14 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
                   placeholder="0"
                   value={r.chance}
                   onChange={(e) => patchRow(i, { chance: e.target.value.replace(/[^0-9.,]/g, "") })}
+                />
+                <input
+                  type="color"
+                  className="cb-editor__color"
+                  value={r.color}
+                  onChange={(e) => patchRow(i, { color: e.target.value })}
+                  title="Background color of this item"
+                  aria-label="Background color"
                 />
                 <button
                   className="btn btn--ghost btn--sm"

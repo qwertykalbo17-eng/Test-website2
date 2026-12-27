@@ -13,7 +13,12 @@ export interface CbItem {
   value: number;
   /** percent chance (the page normalises it if your chances do not add up to 100) */
   chance: number;
+  /** background colour picked in Manage cases, e.g. "#a78bfa" */
+  color?: string | null;
 }
+
+/** used when a reward has no colour yet */
+export const DEFAULT_ITEM_COLOR = "#5a6480";
 
 export interface CbCase {
   id: number;
@@ -114,7 +119,7 @@ export const cbAdminSaveCase = (c: {
     p_image: c.image,
     p_active: c.active,
     p_sort: c.sort,
-    p_items: c.items.map((i) => ({ name: i.name, image: i.image, value: i.value, chance: i.chance })),
+    p_items: c.items.map((i) => ({ name: i.name, image: i.image, value: i.value, chance: i.chance, color: i.color })),
   });
 
 export const cbAdminDeleteCase = (id: number) => rpc<void>("cb_admin_delete_case", { p_id: id });
