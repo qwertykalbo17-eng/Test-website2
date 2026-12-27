@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCoin } from "../coin";
 import {
   MODES,
@@ -35,7 +35,7 @@ interface Props {
 
 /* ---------- reel geometry (the reel spins from the top down) ---------- */
 
-const TILE = 88; // px, one reward tile
+const TILE = 120; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
 // the eye reads it as spinning the wrong way (bottom to top)
@@ -45,10 +45,17 @@ const STRIP_LEN = 30;
 const FAST_STRIP_LEN = 17;
 const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
 
+// shown under the item on the line (tier comes from the drop chance; 0 = unknown)
+const RARITY = ["", "Common", "Uncommon", "Rare", "Epic", "Legendary"];
+const PLAYER_COLORS = ["#ff4d7d", "#3ea6ff", "#ffb020", "#7dff5c"];
+
 const SPIN_MS = 5200;
 const HOLD_MS = 1300;
 const FAST_SPIN_MS = 1300;
 const FAST_HOLD_MS = 450;
+// the last part of the spin time: the reel slides the winning tile to the middle of the line
+const SETTLE_MS = 450;
+const FAST_SETTLE_MS = 200;
 
 interface ReelItem {
   name: string;
@@ -104,6 +111,7 @@ function Strip({
   landIdx,
   animate,
   ms,
+  settle,
   landed,
   nudge,
 }: {
@@ -111,32 +119,61 @@ function Strip({
   landIdx: number | null;
   animate: boolean;
   ms: number;
+  settle: number;
   landed: boolean;
   nudge: number;
 }) {
+  const coin = useCoin();
   const ref = useRef<HTMLDivElement>(null);
   const V = TILE * VIEW;
   const restIdx = landIdx ?? Math.floor(tiles.length / 2);
   const ty0 = V / 2 - (tiles.length - 1.5) * TILE; // one tile is left below, so there is no empty gap
-  const ty1 = V / 2 - (restIdx + 0.5 + (landIdx != null ? nudge : 0)) * TILE;
+  const center = V / 2 - (restIdx + 0.5) * TILE; // the tile exactly in the middle of the line
+  const stop = center - (landIdx != null ? nudge * TILE : 0); // where the spin first comes to rest
 
   // decided once, when the strip appears
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.style.transition = "none";
     if (!animate || landIdx == null) {
-      el.style.transition = "none";
-      el.style.transform = `translateY(${ty1}px)`;
+      el.style.transform = `translateY(${center}px)`;
       return;
     }
-    el.style.transition = "none";
     el.style.transform = `translateY(${ty0}px)`;
     void el.offsetHeight;
-    const id = requestAnimationFrame(() => {
-      el.style.transition = `transform ${ms}ms cubic-bezier(0.25, 0.5, 0.35, 1)`;
-      el.style.transform = `translateY(${ty1}px)`;
+
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let under: Element | undefined;
+    let began = 0;
+    // enlarge whichever tile is under the line while the reel moves
+    const follow = (now: number) => {
+      const y = new DOMMatrix(getComputedStyle(el).transform).m42;
+      const next = el.children[Math.floor((V / 2 - y) / TILE)];
+      if (next !== under) {
+        under?.classList.remove("is-center");
+        next?.classList.add("is-center");
+        under = next;
+      }
+      if (now - began < ms + 100) frame = requestAnimationFrame(follow);
+      else under?.classList.remove("is-center"); // done: "is-landed" marks the winner from here
+    };
+
+    frame = requestAnimationFrame((now) => {
+      began = now;
+      el.style.transition = `transform ${ms - settle}ms cubic-bezier(0.25, 0.5, 0.35, 1)`;
+      el.style.transform = `translateY(${stop}px)`;
+      timer = setTimeout(() => {
+        el.style.transition = `transform ${settle}ms ease-in-out`;
+        el.style.transform = `translateY(${center}px)`;
+      }, ms - settle);
+      frame = requestAnimationFrame(follow);
     });
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -149,8 +186,13 @@ function Strip({
           style={{ height: TILE }}
         >
           <Pic src={t.image} fallback="◆" />
-          <span className="cb-tile__name">{t.name}</span>
-          <b className="cb-tile__val">{formatValue(t.value)}</b>
+          <div className="cb-tile__info">
+            <span className="cb-tile__name">{t.name}</span>
+            <small className="cb-tile__rarity">{RARITY[t.tier]}</small>
+            <b className="cb-tile__val">
+              {coin} {formatValue(t.value)}
+            </b>
+          </div>
         </div>
       ))}
     </div>
@@ -403,6 +445,9 @@ function Room({
     return t;
   };
 
+  // reels and player columns share one layout, so they line up
+  const columns = { gridTemplateColumns: `repeat(${seats}, minmax(0, 1fr))` };
+
   return (
     <div className={`cb-room ${battle.variant === "crazy" ? "is-crazy" : ""}`}>
       <div className="cb-room__top">
@@ -447,113 +492,135 @@ function Room({
         {battle.mode === "2v2" ? " Teams add their totals together and split the win." : ""}
       </p>
 
-      <div className="cb-cols" style={{ gridTemplateColumns: `repeat(${seats}, minmax(0, 1fr))` }}>
+      <div className="cb-board">
+        <div className="cb-stage" style={{ height: TILE * VIEW }}>
+          <div className="cb-lanes" style={columns}>
+            {Array.from({ length: seats }, (_, slot) => {
+              const p = battle.players.find((x) => x.slot === slot);
+              const landing = done && p ? pullOf(curRound + 1, slot) : null;
+              const prevPull = done && p && curRound > 0 ? pullOf(curRound, slot) : null;
+              const pool = pools[curRound] ?? [];
+              const toItem = (x: typeof landing): ReelItem | null =>
+                x
+                  ? {
+                      name: x.name,
+                      image: x.image,
+                      value: x.value,
+                      chance: 1,
+                      tier: pool.find((i) => i.name === x.name)?.tier ?? 0,
+                    }
+                  : null;
+              const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.8; // anywhere on the tile
+              return (
+                <div className="cb-reel" key={slot}>
+                  {p ? (
+                    <Strip
+                      key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
+                      tiles={buildTiles(
+                        `${battle.id}:${curRound}:${slot}`,
+                        quick ? FAST_STRIP_LEN : STRIP_LEN,
+                        pool,
+                        step >= 0 ? toItem(landing) : null,
+                        step >= 0 ? toItem(prevPull) : null,
+                      )}
+                      landIdx={step >= 0 && landing ? LAND : null}
+                      animate={step >= 0 && step < R && animateRef.current === true}
+                      ms={quick ? FAST_SPIN_MS : SPIN_MS}
+                      settle={quick ? FAST_SETTLE_MS : SETTLE_MS}
+                      landed={landed > curRound && step >= 0}
+                      nudge={nudge}
+                    />
+                  ) : (
+                    <div className="cb-seat">
+                      {battle.status === "waiting" && !me && free.includes(slot) ? (
+                        loggedIn ? (
+                          <button
+                            className="btn btn--primary"
+                            disabled={busy || coins < battle.cost}
+                            onClick={() => act(() => cbJoin(battle.id, slot))}
+                          >
+                            Join · {coin} {formatValue(battle.cost)}
+                          </button>
+                        ) : (
+                          <button className="btn btn--primary" onClick={onLogin}>
+                            Log in to join
+                          </button>
+                        )
+                      ) : (
+                        <span className="muted">{battle.status === "waiting" ? "Waiting…" : "—"}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="cb-line" aria-hidden="true" />
+          {/* a badge on the line between opposing sides */}
+          {Array.from({ length: seats - 1 }, (_, i) => i + 1)
+            .filter((i) => teamOf(battle.mode, i) !== teamOf(battle.mode, i - 1))
+            .map((i) => (
+              <span className="cb-vs" key={i} style={{ left: `${(i / seats) * 100}%` }} aria-hidden="true">
+                <i>{"\u2694\uFE0E"}</i>
+              </span>
+            ))}
+        </div>
+      </div>
+
+      <div className="cb-board cb-cols" style={columns}>
         {Array.from({ length: seats }, (_, slot) => {
           const p = battle.players.find((x) => x.slot === slot);
           const team = teamOf(battle.mode, slot);
           const isWinner = finished && battle.winners.includes(team);
           const isLoser = finished && !isWinner;
-          const landing = done && p ? pullOf(curRound + 1, slot) : null;
-          const prevPull = done && p && curRound > 0 ? pullOf(curRound, slot) : null;
-          const pool = pools[curRound] ?? [];
-          const toItem = (x: typeof landing): ReelItem | null =>
-            x
-              ? {
-                  name: x.name,
-                  image: x.image,
-                  value: x.value,
-                  chance: 1,
-                  tier: pool.find((i) => i.name === x.name)?.tier ?? 0,
-                }
-              : null;
-          const nudge = (mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() - 0.5) * 0.16;
-          const spinning = done && !!p && step >= 0 && step < R && landed <= curRound && animateRef.current === true;
-          const hit = done && !!p && step >= 0 && landed > curRound;
-          const hitTier = hit ? (toItem(landing)?.tier ?? 0) : 0;
+          const shown = done && p ? Math.min(landed, R) : 0;
           return (
             <div
               key={slot}
-              className={`cb-col cb-col--team${team % 2} ${isWinner ? "is-winner" : ""} ${isLoser ? "is-loser" : ""} ${
+              className={`cb-col ${isWinner ? "is-winner" : ""} ${isLoser ? "is-loser" : ""} ${
                 p?.user_id && p.user_id === userId ? "is-me" : ""
               }`}
             >
-              <div className="cb-col__head">
-                {battle.mode === "2v2" && <small>TEAM {team + 1}</small>}
-                <b>{p ? p.name : "Empty seat"}</b>
-                {p?.is_bot && <small>BOT</small>}
-                <span className="cb-col__total">{done ? formatValue(totalFor(slot)) : "–"}</span>
+              <div className="cb-player">
+                <span className="cb-player__avatar" style={{ borderColor: PLAYER_COLORS[slot % PLAYER_COLORS.length] }}>
+                  {p ? p.name.slice(0, 2).toUpperCase() : "?"}
+                </span>
+                <span className="cb-player__info">
+                  <b>{p ? p.name : "Empty seat"}</b>
+                  <span>
+                    {coin} {done ? formatValue(totalFor(slot)) : "–"}
+                  </span>
+                </span>
+                <span className="cb-player__tags">
+                  {battle.mode === "2v2" && <small>TEAM {team + 1}</small>}
+                  {p?.is_bot && <small>BOT</small>}
+                  {finished && p && <small className={isWinner ? "is-win" : ""}>{isWinner ? "WON" : "LOST"}</small>}
+                </span>
               </div>
 
-              <div
-                className={`cb-reel ${spinning ? "is-spinning" : ""} ${hit ? `is-hit cb-reel--t${hitTier}` : ""}`}
-                style={{ height: TILE * VIEW, "--ms": `${quick ? FAST_SPIN_MS : SPIN_MS}ms` } as CSSProperties}
-              >
-                {p ? (
-                  <Strip
-                    key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
-                    tiles={buildTiles(
-                      `${battle.id}:${curRound}:${slot}`,
-                      quick ? FAST_STRIP_LEN : STRIP_LEN,
-                      pool,
-                      step >= 0 ? toItem(landing) : null,
-                      step >= 0 ? toItem(prevPull) : null,
-                    )}
-                    landIdx={step >= 0 && landing ? LAND : null}
-                    animate={step >= 0 && step < R && animateRef.current === true && !(step === R)}
-                    ms={quick ? FAST_SPIN_MS : SPIN_MS}
-                    landed={landed > curRound && step >= 0}
-                    nudge={nudge}
-                  />
-                ) : (
-                  <div className="cb-seat">
-                    {battle.status === "waiting" && !me && free.includes(slot) ? (
-                      loggedIn ? (
-                        <button
-                          className="btn btn--primary"
-                          disabled={busy || coins < battle.cost}
-                          onClick={() => act(() => cbJoin(battle.id, slot))}
-                        >
-                          Join · {coin} {formatValue(battle.cost)}
-                        </button>
-                      ) : (
-                        <button className="btn btn--primary" onClick={onLogin}>
-                          Log in to join
-                        </button>
-                      )
-                    ) : (
-                      <span className="muted">{battle.status === "waiting" ? "Waiting…" : "—"}</span>
-                    )}
-                  </div>
-                )}
-                {p && (
-                  <>
-                    <div className="cb-reel__line" aria-hidden="true" />
-                    <div className="cb-reel__fade cb-reel__fade--top" aria-hidden="true" />
-                    <div className="cb-reel__fade cb-reel__fade--bottom" aria-hidden="true" />
-                    {spinning && <div className="cb-reel__sweep" key={`sweep-${curRound}`} aria-hidden="true" />}
-                    {hit && <div className="cb-burst" key={`burst-${curRound}`} aria-hidden="true" />}
-                  </>
-                )}
-              </div>
-
-              <div className="cb-col__pulls">
-                {done &&
-                  Array.from({ length: Math.min(landed, R) }, (_, r) => {
-                    const x = pullOf(r + 1, slot);
-                    return x ? (
-                      <span className="cb-mini" key={r} title={`${x.name} (${x.value})`}>
-                        <Pic src={x.image} fallback="◆" />
-                        <b>{formatValue(x.value)}</b>
+              {/* newest pull first */}
+              {Array.from({ length: shown }, (_, k) => {
+                const r = shown - 1 - k;
+                const x = pullOf(r + 1, slot);
+                if (!x) return null;
+                const pool = pools[r] ?? [];
+                const item = pool.find((i) => i.name === x.name);
+                const total = pool.reduce((sum, i) => sum + i.chance, 0);
+                // no percentage when the case was deleted: its real chances are unknown
+                const known = item && cases.some((c) => c.id === battle.cases[r].case_id);
+                return (
+                  <div className={`cb-pull cb-tile--t${item?.tier ?? 0}`} key={r} title={x.name}>
+                    <Pic src={x.image} fallback="◆" />
+                    <span className="cb-pull__info">
+                      <b>{x.name}</b>
+                      <span>
+                        {coin} {formatValue(x.value)}
                       </span>
-                    ) : null;
-                  })}
-              </div>
-
-              {finished && p && (
-                <div className={`cb-col__result ${isWinner ? "is-win" : ""}`}>
-                  {isWinner ? `WON ${coin} ${formatValue(p.payout ?? 0)}` : "LOST"}
-                </div>
-              )}
+                    </span>
+                    {known && total > 0 && <em>{Math.round((item.chance / total) * 1000) / 10}%</em>}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
