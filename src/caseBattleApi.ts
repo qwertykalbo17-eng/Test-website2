@@ -18,7 +18,21 @@ export interface CbItem {
 }
 
 /** used when a reward has no colour yet */
-export const DEFAULT_ITEM_COLOR = "#5a6480";
+export const DEFAULT_ITEM_COLOR = "#8b93a7";
+
+/** the colours offered in Manage cases */
+export const ITEM_COLORS = [
+  { name: "Grey", value: DEFAULT_ITEM_COLOR },
+  { name: "White", value: "#e8ebf2" },
+  { name: "Red", value: "#ff4d5e" },
+  { name: "Orange", value: "#ff9a3d" },
+  { name: "Gold", value: "#ffd54a" },
+  { name: "Green", value: "#35d07f" },
+  { name: "Cyan", value: "#35d6e8" },
+  { name: "Blue", value: "#4c8dff" },
+  { name: "Purple", value: "#a76bfa" },
+  { name: "Pink", value: "#ff6fc4" },
+];
 
 export interface CbCase {
   id: number;

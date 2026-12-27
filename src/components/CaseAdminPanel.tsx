@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useCoin } from "../coin";
-import { DEFAULT_ITEM_COLOR, cbAdminDeleteCase, cbAdminSaveCase, cbListCases, type CbCase } from "../caseBattleApi";
+import { DEFAULT_ITEM_COLOR, ITEM_COLORS, cbAdminDeleteCase, cbAdminSaveCase, cbListCases, type CbCase } from "../caseBattleApi";
 import Pic from "./Pic";
 import { formatValue } from "../utils";
 
@@ -261,14 +261,20 @@ export default function CaseAdminPanel({ onChanged, onError }: Props) {
                   value={r.chance}
                   onChange={(e) => patchRow(i, { chance: e.target.value.replace(/[^0-9.,]/g, "") })}
                 />
-                <input
-                  type="color"
-                  className="cb-editor__color"
-                  value={r.color}
-                  onChange={(e) => patchRow(i, { color: e.target.value })}
-                  title="Background color of this item"
-                  aria-label="Background color"
-                />
+                <span className="cb-swatches" role="group" aria-label="Background color">
+                  {ITEM_COLORS.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      className={`cb-swatch ${r.color === c.value ? "is-on" : ""}`}
+                      style={{ background: c.value }}
+                      onClick={() => patchRow(i, { color: c.value })}
+                      title={c.name}
+                      aria-label={c.name}
+                      aria-pressed={r.color === c.value}
+                    />
+                  ))}
+                </span>
                 <button
                   className="btn btn--ghost btn--sm"
                   disabled={draft.items.length <= 1}

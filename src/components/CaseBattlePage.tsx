@@ -33,17 +33,17 @@ interface Props {
   onError: (message: string) => void;
 }
 
-/* ---------- reel geometry (the reel spins from the top down) ---------- */
+/* ---------- reel geometry (the reel spins from the bottom up) ---------- */
 
 const TILE = 140; // px, one reward tile
 const VIEW = 3; // tiles visible
 // tiles in one strip. Keep these small: if the reel moves close to one tile per screen frame,
-// the eye reads it as spinning the wrong way (bottom to top)
+// the eye reads it as spinning the wrong way
 const MAX_CASES = 15; // cases in one battle (the cb_create database function must allow it too)
 const SHOWN_ROUNDS = 5; // case chips visible above the reels
 const STRIP_LEN = 30;
 const FAST_STRIP_LEN = 14;
-const LAND = 4; // index of the winning tile (near the top, because the strip moves DOWN)
+const LAND = 4; // the winning tile is this far from the END of the strip, because the strip moves UP
 
 const PLAYER_COLORS = ["#ff4d7d", "#3ea6ff", "#ffb020", "#7dff5c"];
 
@@ -97,8 +97,8 @@ function buildTiles(seed: string, len: number, pool: ReelItem[], landing: ReelIt
   const rnd = mulberry32(hashSeed(seed));
   const safe = pool.length ? pool : landing ? [landing] : [{ name: "?", image: "", value: 0, color: DEFAULT_ITEM_COLOR, chance: 1 }];
   const tiles = Array.from({ length: len }, () => pickWeighted(safe, rnd));
-  if (landing) tiles[LAND] = landing;
-  if (prev) tiles[len - 2] = prev; // the new spin starts on what the last spin landed on: no jump
+  if (landing) tiles[len - 1 - LAND] = landing;
+  if (prev) tiles[1] = prev; // the new spin starts on what the last spin landed on: no jump
   return tiles;
 }
 
@@ -125,9 +125,9 @@ function Strip({
   const ref = useRef<HTMLDivElement>(null);
   const V = TILE * VIEW;
   const restIdx = landIdx ?? Math.floor(tiles.length / 2);
-  const ty0 = V / 2 - (tiles.length - 1.5) * TILE; // one tile is left below, so there is no empty gap
+  const ty0 = V / 2 - 1.5 * TILE; // one tile is left above, so there is no empty gap
   const center = V / 2 - (restIdx + 0.5) * TILE; // the tile exactly in the middle of the line
-  const stop = center - (landIdx != null ? nudge * TILE : 0); // where the spin first comes to rest
+  const stop = center + (landIdx != null ? nudge * TILE : 0); // where the spin first comes to rest
 
   // decided once, when the strip appears
   useLayoutEffect(() => {
@@ -506,7 +506,7 @@ function Room({
                       color: pool.find((i) => i.name === x.name)?.color ?? DEFAULT_ITEM_COLOR,
                     }
                   : null;
-              const nudge = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() * 0.45; // stops a bit short, so the final slide also goes downward
+              const nudge = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))() * 0.45; // stops a bit short, so the final slide also goes upward
               return (
                 <div className="cb-reel" key={slot}>
                   {p ? (
@@ -519,7 +519,7 @@ function Room({
                         step >= 0 ? toItem(landing) : null,
                         step >= 0 ? toItem(prevPull) : null,
                       )}
-                      landIdx={step >= 0 && landing ? LAND : null}
+                      landIdx={step >= 0 && landing ? (quick ? FAST_STRIP_LEN : STRIP_LEN) - 1 - LAND : null}
                       animate={step >= 0 && step < R && animateRef.current === true}
                       ms={quick ? FAST_SPIN_MS : SPIN_MS}
                       settle={quick ? FAST_SETTLE_MS : SETTLE_MS}
