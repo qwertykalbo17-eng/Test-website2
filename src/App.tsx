@@ -18,6 +18,7 @@ import AdminPage from "./components/AdminPage";
 import AuthModal from "./components/AuthModal";
 import BattleModal from "./components/BattleModal";
 import ChristmasDecor from "./components/ChristmasDecor";
+import CaseBattlePage from "./components/CaseBattlePage";
 import CrashPage from "./components/CrashPage";
 import HalloweenDecor from "./components/HalloweenDecor";
 import HistoryModal from "./components/HistoryModal";
@@ -381,7 +382,17 @@ export default function App() {
       />
 
       <main className="container">
-        {page === "crash" ? (
+        {page === "casebattle" ? (
+          <CaseBattlePage
+            loggedIn={!!user}
+            userId={user?.id ?? ""}
+            coins={data.coins}
+            isAdmin={data.isAdmin}
+            onLogin={() => setAuthOpen(true)}
+            onCoinsChanged={refreshProfile}
+            onError={showToast}
+          />
+        ) : page === "crash" ? (
           <CrashPage
             state={crash.state}
             offset={crash.offset}
