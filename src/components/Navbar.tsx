@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { formatValue } from "../utils";
+import GamesMenu from "./GamesMenu";
 
-export type Page = "coinflip" | "wheel" | "crash" | "market" | "values" | "leaderboard" | "admin";
+export type Page = "coinflip" | "wheel" | "crash" | "casebattle" | "market" | "values" | "leaderboard" | "admin";
 
 /** One-colour line icons: they take the colour of the text around them (grey, accent when active). */
 const PATHS: Record<string, ReactNode> = {
@@ -49,10 +50,8 @@ interface Props {
   onOpenInventory: () => void;
 }
 
+/** The games are not listed here: they live in the Games menu (GamesMenu.tsx). */
 const LINKS: { page: Page; icon: string; label: string; short: string }[] = [
-  { page: "coinflip", icon: "coinflip", label: "Coinflip", short: "Coinflip" },
-  { page: "wheel", icon: "wheel", label: "Wheel", short: "Wheel" },
-  { page: "crash", icon: "crash", label: "Crash", short: "Crash" },
   { page: "market", icon: "market", label: "Marketplace", short: "Market" },
   { page: "leaderboard", icon: "ranks", label: "Leaderboard", short: "Ranks" },
 ];
@@ -84,6 +83,7 @@ export default function Navbar({
 
           {/* desktop links (hidden on phones, where the bottom bar is used) */}
           <nav className="navbar__links">
+            <GamesMenu page={page} onNavigate={onNavigate} variant="top" />
             {LINKS.map((l) => (
               <button
                 key={l.page}
@@ -144,6 +144,7 @@ export default function Navbar({
 
       {/* phone navigation: fixed bar at the bottom of the screen */}
       <nav className="tabbar" aria-label="Main navigation">
+        <GamesMenu page={page} onNavigate={onNavigate} variant="tabbar" />
         {LINKS.map((l) => (
           <button key={l.page} className={`tabbar__item ${page === l.page ? "is-active" : ""}`} onClick={() => onNavigate(l.page)}>
             <NavIcon name={l.icon} size={22} />
