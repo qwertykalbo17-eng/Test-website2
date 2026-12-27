@@ -30,6 +30,8 @@ interface Props {
   onLogin: () => void;
   /** reload the coin balance */
   onCoinsChanged: () => void;
+  /** keep this many coins out of the shown balance (winnings still spinning) */
+  onHideCoins: (amount: number) => void;
   onError: (message: string) => void;
 }
 
@@ -302,6 +304,7 @@ function Room({
   onBack,
   onLogin,
   onCoinsChanged,
+  onHideCoins,
   onError,
 }: {
   battleId: number;
@@ -314,6 +317,7 @@ function Room({
   onBack: () => void;
   onLogin: () => void;
   onCoinsChanged: () => void;
+  onHideCoins: (amount: number) => void;
   onError: (m: string) => void;
 }) {
   const coin = useCoin();
@@ -326,7 +330,7 @@ function Room({
   const [quick, setQuick] = useState(false); // the speed of the round that is spinning
   const fastRef = useRef(fast);
   fastRef.current = fast;
-  const animateRef = useRef<boolean | null>(null); // decided from the first answer for this battle
+  const freshRef = useRef<boolean | null>(null); // true when the battle has only just been paid out
   const startedRef = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const statusRef = useRef<string>("waiting");
@@ -345,7 +349,7 @@ function Room({
     setMissing(false);
     setStep(-1);
     setLanded(0);
-    animateRef.current = null;
+    freshRef.current = null;
     startedRef.current = false;
     statusRef.current = "waiting";
     return clearTimers;
@@ -359,8 +363,8 @@ function Room({
         return;
       }
       const b = res.battle;
-      if (animateRef.current === null) {
-        animateRef.current =
+      if (freshRef.current === null) {
+        freshRef.current =
           b.status === "waiting" || (b.status === "done" && b.started_at != null && res.now - b.started_at < 4000);
       }
       statusRef.current = b.status;
@@ -383,11 +387,7 @@ function Room({
     if (!battle || battle.status !== "done" || startedRef.current) return;
     startedRef.current = true;
     const R = battle.cases.length;
-    if (!animateRef.current) {
-      setStep(R);
-      setLanded(R);
-      return;
-    }
+    coinsCb.current(); // the winnings stay hidden until the last round lands
     const play = (r: number) => {
       const isFast = fastRef.current;
       setQuick(isFast);
@@ -406,6 +406,13 @@ function Room({
     };
     timers.current.push(setTimeout(() => play(0), 450));
   }, [battle]);
+
+  const myWin = battle?.players.find((p) => p.user_id === userId && userId !== "")?.payout ?? 0;
+  const hidden = freshRef.current && battle?.status === "done" && landed < battle.cases.length ? myWin : 0;
+  useEffect(() => {
+    onHideCoins(hidden);
+    return () => onHideCoins(0);
+  }, [hidden, onHideCoins]);
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -541,7 +548,7 @@ function Room({
                         step >= 0 ? toItem(prevPull) : null,
                       )}
                       landIdx={step >= 0 && landing ? (quick ? FAST_STRIP_LEN : STRIP_LEN) - 1 - LAND : null}
-                      animate={step >= 0 && step < R && animateRef.current === true}
+                      animate={step >= 0 && step < R}
                       ms={quick ? FAST_SPIN_MS : SPIN_MS}
                       settle={quick ? FAST_SETTLE_MS : SETTLE_MS}
                       landed={landed > curRound && step >= 0}
@@ -847,7 +854,7 @@ function BattleCard({
 
 /* ---------- the page ---------- */
 
-export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLogin, onCoinsChanged, onError }: Props) {
+export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLogin, onCoinsChanged, onHideCoins, onError }: Props) {
   const [roomId, setRoomId] = useState<number | null>(null);
   const [lobby, setLobby] = useState<CbLobby | null>(null);
   const [creating, setCreating] = useState(false);
@@ -910,8 +917,7 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
     setBusy(true);
     try {
       await cbJoin(b.id, slot);
-      onCoinsChanged();
-      setRoomId(b.id);
+      setRoomId(b.id); // the room reloads the balance
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e));
       loadLobby();
@@ -922,7 +928,6 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
 
   if (roomId != null) {
     return (
-      <div className="cb-page">
       <Room
         battleId={roomId}
         userId={userId}
@@ -934,9 +939,9 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
         onBack={() => setRoomId(null)}
         onLogin={onLogin}
         onCoinsChanged={onCoinsChanged}
+        onHideCoins={onHideCoins}
         onError={onError}
       />
-      </div>
     );
   }
 

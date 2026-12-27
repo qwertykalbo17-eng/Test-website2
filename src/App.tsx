@@ -83,6 +83,8 @@ export default function App() {
 
   const [page, setPage] = useState<Page>("coinflip");
   const [crashAuto, setCrashAuto] = useState(false);
+  /** case battle winnings already paid by the database but still spinning on screen */
+  const [hiddenWin, setHiddenWin] = useState(0);
   const wheel = useWheel(page === "wheel");
   // while Auto bet is on, keep the round fresh (fast) on every page so no round is missed
   const crash = useCrash(page === "crash" || crashAuto);
@@ -372,7 +374,7 @@ export default function App() {
         onNavigate={setPage}
         username={user ? username : null}
         isAdmin={data.isAdmin}
-        coins={data.coins}
+        coins={Math.max(0, data.coins - hiddenWin)}
         coinIcon={COIN_ICON}
         inventoryValue={sumValue(data.inventory)}
         onOpenInventory={() => setViewInventoryOpen(true)}
@@ -386,7 +388,8 @@ export default function App() {
           <CaseBattlePage
             loggedIn={!!user}
             userId={user?.id ?? ""}
-            coins={data.coins}
+            coins={Math.max(0, data.coins - hiddenWin)}
+            onHideCoins={setHiddenWin}
             isAdmin={data.isAdmin}
             onLogin={() => setAuthOpen(true)}
             onCoinsChanged={refreshProfile}
