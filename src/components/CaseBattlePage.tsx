@@ -42,8 +42,9 @@ const VIEW = 3; // tiles visible
 // the eye reads it as spinning the wrong way
 const MAX_CASES = 15; // cases in one battle (the cb_create database function must allow it too)
 const SHOWN_ROUNDS = 5; // case chips visible above the reels
-const STRIP_LEN = 30;
-const FAST_STRIP_LEN = 14;
+// three spin types: slow, normal, fast. More tiles in the same time = a faster spin
+const STRIP_LENS = [18, 30, 44];
+const FAST_STRIP_LENS = [10, 14, 19]; // used while "Fast spin" is on
 const LAND = 4; // the winning tile is this far from the END of the strip, because the strip moves UP
 
 const PLAYER_COLORS = ["#ff4d7d", "#3ea6ff", "#ffb020", "#7dff5c"];
@@ -529,6 +530,8 @@ function Room({
                       color: pool.find((i) => i.name === x.name)?.color ?? DEFAULT_ITEM_COLOR,
                     }
                   : null;
+              const speed = Math.floor(mulberry32(hashSeed(`${battle.id}:s:${curRound}:${slot}`))() * 3);
+              const len = (quick ? FAST_STRIP_LENS : STRIP_LENS)[speed];
               const roll = mulberry32(hashSeed(`${battle.id}:n:${curRound}:${slot}`))();
               // about half the spins "edge": the next item almost reaches the line, then the reel slips back.
               // The rest stop a bit short, so the final slide goes upward. The result is the same either way
@@ -541,12 +544,12 @@ function Room({
                       key={`${step < 0 ? "idle" : "play"}:${curRound}:${slot}`}
                       tiles={buildTiles(
                         `${battle.id}:${curRound}:${slot}`,
-                        quick ? FAST_STRIP_LEN : STRIP_LEN,
+                        len,
                         pool,
                         step >= 0 ? toItem(landing) : null,
                         step >= 0 ? toItem(prevPull) : null,
                       )}
-                      landIdx={step >= 0 && landing ? (quick ? FAST_STRIP_LEN : STRIP_LEN) - 1 - LAND : null}
+                      landIdx={step >= 0 && landing ? len - 1 - LAND : null}
                       animate={step >= 0 && step < R}
                       ms={quick ? FAST_SPIN_MS : SPIN_MS}
                       settle={(quick ? FAST_SETTLE_MS : SETTLE_MS) * (edge ? 1.8 : 1)}
