@@ -13,7 +13,7 @@ import {
   wheelHuntPick,
   wheelSetArrow,
 } from "./api";
-import { CoinContext } from "./coin";
+import { CoinContext, CoinIcon } from "./coin";
 import AdminPage from "./components/AdminPage";
 import AuthModal from "./components/AuthModal";
 import BattleModal from "./components/BattleModal";
@@ -65,6 +65,8 @@ const ACTIVE_THEME = "normal" as Theme;
 
 /** The coin icon changes with the theme: snowflake at Christmas, candy at Halloween. */
 const COIN_ICON = ACTIVE_THEME === "christmas" ? "❄️" : ACTIVE_THEME === "halloween" ? "🍬" : "🪙";
+/** What `{coin}` shows on every page: the coin picture, or the theme emoji. */
+const COIN_NODE = ACTIVE_THEME === "normal" ? <CoinIcon /> : COIN_ICON;
 
 /** A finished flip you never watched is replayed only if it ended less than this long ago. */
 const REPLAY_WINDOW_MS = 2 * 60 * 1000;
@@ -382,7 +384,7 @@ export default function App() {
   const available = data.inventory.filter((i) => !i.locked);
 
   return (
-    <CoinContext.Provider value={COIN_ICON}>
+    <CoinContext.Provider value={COIN_NODE}>
       {ACTIVE_THEME === "halloween" && <HalloweenDecor />}
 
       {ACTIVE_THEME === "christmas" && <ChristmasDecor />}

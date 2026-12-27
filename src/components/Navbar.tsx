@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CoinIcon } from "../coin";
 import { formatValue } from "../utils";
 import GamesMenu from "./GamesMenu";
 
@@ -37,9 +38,10 @@ export function NavIcon({ name, size = 16 }: { name: string; size?: number }) {
   );
 }
 
-/** The normal gold coin is drawn in the site green; theme icons (snowflake, candy) stay as they are. */
-export function CoinMark({ icon }: { icon: string }) {
-  return icon === "\u{1FA99}" ? <NavIcon name="coinflip" /> : <span>{icon}</span>;
+/** The normal coin is the BloxyBet coin picture (coin.ts); theme icons (snowflake, candy) stay as they are. */
+export function CoinMark({ icon }: { icon: ReactNode }) {
+  if (typeof icon !== "string") return <>{icon}</>;
+  return icon === "\u{1FA99}" ? <CoinIcon /> : <span>{icon}</span>;
 }
 
 interface Props {

@@ -517,7 +517,13 @@ export default function CrashPage({ state, offset, loggedIn, busy, onLogin, onBe
           ))}
         </div>
         <span className="crash-totals">
-          {state ? `${state.totals.players} bet${state.totals.players === 1 ? "" : "s"} · ${coin} ${fmt(state.totals.coins)}` : ""}
+          {state ? (
+  <>
+    {state.totals.players} bet{state.totals.players === 1 ? "" : "s"} · {coin} {fmt(state.totals.coins)}
+  </>
+) : (
+  ""
+)}
         </span>
       </div>
 
