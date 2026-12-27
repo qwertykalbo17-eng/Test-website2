@@ -707,7 +707,6 @@ function CreatePanel({
             {MODES.map((m) => (
               <button key={m.id} className={mode === m.id ? "is-on" : ""} onClick={() => setMode(m.id)}>
                 <b>{m.label}</b>
-                <small>{m.blurb}</small>
               </button>
             ))}
           </div>
@@ -718,17 +717,15 @@ function CreatePanel({
           <div className="cb-seg">
             <button className={variant === "normal" ? "is-on" : ""} onClick={() => setVariant("normal")}>
               <b>Normal</b>
-              <small>Highest total wins</small>
             </button>
             <button className={`cb-seg--crazy ${variant === "crazy" ? "is-on" : ""}`} onClick={() => setVariant("crazy")}>
               <b>Crazy</b>
-              <small>Lowest total wins</small>
             </button>
           </div>
         </div>
 
         <div className="cb-field">
-          <label>Cases (click to add, up to {MAX_CASES})</label>
+          <label>Cases</label>
           {cases.length === 0 ? (
             <p className="muted">No cases yet. {`An admin can add them under "Manage cases".`}</p>
           ) : (
