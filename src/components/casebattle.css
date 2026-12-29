@@ -406,3 +406,26 @@
   .cb-create > :nth-child(5) { grid-column: 2; grid-row: 2 / 6; min-height: 0; overflow-y: auto; margin-bottom: 0; padding-right: 4px; } /* all cases */
   .cb-case-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 }
+
+/* ---------- wallet in the create window ---------- */
+.cb-create__head { gap: 10px; }
+.cb-create__head h2 { margin-right: auto; }
+.cb-wallet { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.cb-wallet small { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cb-wallet.is-short b { color: #ff6b75; }
+.cb-case { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+
+/* ---------- case contents popup ---------- */
+.cb-overlay--top { z-index: 400; }
+.cb-info { width: min(460px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; margin: 0; }
+.cb-info__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.cb-info__head > div { flex: 1; min-width: 0; }
+.cb-info__head h3 { margin: 0; }
+.cb-info__pic { width: 56px; height: 56px; flex: none; }
+.cb-info__pic img, .cb-info__img img { width: 100%; height: 100%; object-fit: contain; }
+.cb-info__list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cb-info__row { display: grid; grid-template-columns: 38px 1fr auto 64px; align-items: center; gap: 10px; padding: 6px 10px 6px 8px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; font-size: 13px; }
+.cb-info__img { width: 38px; height: 38px; }
+.cb-info__val { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cb-info__pct { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cb-info__hint { margin: 10px 0 0; font-size: 11px; text-align: center; }

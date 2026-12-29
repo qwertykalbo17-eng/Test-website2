@@ -2,7 +2,7 @@ import { supabase } from "./supabase";
 
 /* ---------- types ---------- */
 
-export type CbMode = "1v1" | "2v2" | "1v1v1";
+export type CbMode = "1v1" | "2v2" | "1v1v1" | "1v1v1v1";
 export type CbVariant = "normal" | "crazy";
 
 export interface CbItem {
@@ -152,6 +152,7 @@ export const MODES: { id: CbMode; label: string; seats: number; blurb: string }[
   { id: "1v1", label: "1v1", seats: 2, blurb: "Two players" },
   { id: "2v2", label: "2v2", seats: 4, blurb: "Two teams of two" },
   { id: "1v1v1", label: "1v1v1", seats: 3, blurb: "Three players" },
+  { id: "1v1v1v1", label: "1v1v1v1", seats: 4, blurb: "Four players" },
 ];
 
 /** Rarity tier from the chance of a reward (rarer = hotter colour). */
