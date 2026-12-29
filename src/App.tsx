@@ -32,6 +32,7 @@ import ValuesPage from "./components/ValuesPage";
 import MatchList from "./components/MatchList";
 import MatchViewModal from "./components/MatchViewModal";
 import WheelPage from "./components/WheelPage";
+import HomePage from "./components/HomePage";
 import Navbar, { type Page } from "./components/Navbar";
 import { useAuth } from "./hooks/useAuth";
 import { useCrash } from "./hooks/useCrash";
@@ -71,6 +72,13 @@ const COIN_NODE = ACTIVE_THEME === "normal" ? <CoinIcon /> : COIN_ICON;
 /** A finished flip you never watched is replayed only if it ended less than this long ago. */
 const REPLAY_WINDOW_MS = 2 * 60 * 1000;
 
+const PAGES: Page[] = ["home", "coinflip", "wheel", "crash", "casebattle", "market", "values", "leaderboard", "admin"];
+
+function pageFromHash(): Page {
+  const h = window.location.hash.replace(/^#\/?/, "");
+  return (PAGES as string[]).includes(h) ? (h as Page) : "home";
+}
+
 export default function App() {
   /*
    * Apply the selected theme to the entire document.
@@ -85,7 +93,17 @@ export default function App() {
   const { data, loading, refresh: refreshProfile, hold, release } = useUserData(user);
   const { open, recent, unseen, counts, refresh: refreshMatches } = useMatches(userId);
 
-  const [page, setPage] = useState<Page>("coinflip");
+  // the current page lives in the URL hash so a refresh (and the back button) keeps you where you were
+  const [page, setPageState] = useState<Page>(pageFromHash);
+  const setPage = (p: Page) => {
+    setPageState(p);
+    if (window.location.hash !== `#${p}`) window.location.hash = p;
+  };
+  useEffect(() => {
+    const onHash = () => setPageState(pageFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [crashAuto, setCrashAuto] = useState(false);
   /** case battle winnings already paid by the database but still spinning on screen */
   const [hiddenWin, setHiddenWin] = useState(0);
@@ -481,7 +499,7 @@ export default function App() {
             onItemsChanged={refreshCatalog}
             onError={showToast}
           />
-        ) : page !== "leaderboard" ? (
+        ) : page === "coinflip" ? (
           <>
             <div className="hero">
               <div>
@@ -518,9 +536,19 @@ export default function App() {
               onView={setViewSeed}
             />
           </>
-        ) : (
+        ) : page === "leaderboard" ? (
           <Leaderboard
             me={user ? { username, profit: data.profit, totalWagered: data.totalWagered } : null}
+          />
+        ) : (
+          <HomePage
+            username={user ? username : null}
+            coins={Math.max(0, data.coins - hiddenWin)}
+            inventoryValue={sumValue(data.inventory)}
+            profit={data.profit}
+            totalWagered={data.totalWagered}
+            onNavigate={setPage}
+            onLogin={() => setAuthOpen(true)}
           />
         )}
       </main>

@@ -3,7 +3,7 @@ import { CoinIcon } from "../coin";
 import { formatValue } from "../utils";
 import GamesMenu from "./GamesMenu";
 
-export type Page = "coinflip" | "wheel" | "crash" | "casebattle" | "market" | "values" | "leaderboard" | "admin";
+export type Page = "home" | "coinflip" | "wheel" | "crash" | "casebattle" | "market" | "values" | "leaderboard" | "admin";
 
 /** One-colour line icons: they take the colour of the text around them (grey, accent when active). */
 const PATHS: Record<string, ReactNode> = {
@@ -90,7 +90,7 @@ export default function Navbar({
       <header className="navbar">
         <div className="navbar__inner">
           <div className="navbar__left">
-            <button type="button" className="brand brand--button" onClick={() => onNavigate("coinflip")}>
+            <button type="button" className="brand brand--button" onClick={() => onNavigate("home")}>
               Bloxy<span>Bet</span>
             </button>
           </div>
