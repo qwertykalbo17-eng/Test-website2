@@ -143,11 +143,14 @@ export function generateBotItems(target: number, catalog: Item[]): Item[] {
   return findItemsInRange(pool, target) ?? [];
 }
 
-/** Marketplace rate: every 1,000 item value = 18 coins. */
-export const COINS_PER_1000 = 18;
+/** Marketplace rate: every 1,000 item value = 50 coins. */
+export const COINS_PER_1000 = 50;
 
 /** Coins you get for selling items worth `value` (rounded down). */
 export const sellCoins = (value: number) => Math.floor((value * COINS_PER_1000) / 1000);
 
 /** Coins it costs to buy items worth `value` (rounded up). */
 export const buyCoins = (value: number) => Math.ceil((value * COINS_PER_1000) / 1000);
+
+/** Converts an old item-value number (profit, wagered) into coins at the marketplace rate. Keeps the sign. */
+export const valueToCoins = (value: number) => Math.round((value * COINS_PER_1000) / 1000);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCoin } from "../coin";
 import type { InvItem, Item } from "../types";
-import { buyCoins, formatValue, img, sellCoins, sumValue } from "../utils";
+import { buyCoins, COINS_PER_1000, formatValue, img, sellCoins, sumValue } from "../utils";
 import "./market.css";
 
 export interface CartLine {
@@ -120,7 +120,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
       <div className="hero">
         <div>
           <h1>Marketplace</h1>
-          <p className="muted">Buy items with coins, or sell yours for coins. Every 💎 1,000 of value = {coin} 18.</p>
+          <p className="muted">Buy items with coins, or sell yours for coins. Every 💎 1,000 of value = {coin} {COINS_PER_1000}.</p>
         </div>
         {loggedIn && (
           <div className="market-balance market-balance--inline">
