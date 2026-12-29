@@ -105,6 +105,15 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const [crashAuto, setCrashAuto] = useState(false);
+
+  // keep the coin balance fresh: wins from wheel, crash, rain... show up without a refresh
+  useEffect(() => {
+    if (!user) return;
+    const t = setInterval(() => {
+      if (!document.hidden) refreshProfile();
+    }, 5000);
+    return () => clearInterval(t);
+  }, [user, refreshProfile]);
   /** case battle winnings already paid by the database but still spinning on screen */
   const [hiddenWin, setHiddenWin] = useState(0);
   const { mode, reload: reloadMode } = useMaintenance();
