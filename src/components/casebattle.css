@@ -384,3 +384,25 @@
   .cb-case span { font-size: 13px; }
   .cb-create__foot { position: sticky; bottom: -12px; padding: 10px 0; background: var(--surface); }
 }
+
+/* ---------- create battle window: wide, two columns, no scrolling on a normal screen ---------- */
+
+@media (min-width: 801px) {
+  .cb-create {
+    width: min(1040px, 100%);
+    max-height: calc(100vh - 24px);
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    column-gap: 22px;
+    align-content: start;
+    overflow: hidden;
+  }
+  .cb-create > :nth-child(1) { grid-column: 1 / -1; }                 /* title */
+  .cb-create > :nth-child(3) { grid-column: 1; grid-row: 2; }         /* mode */
+  .cb-create > :nth-child(4) { grid-column: 1; grid-row: 3; }         /* game type */
+  .cb-create > :nth-child(6) { grid-column: 1; grid-row: 4; min-height: 0; overflow-y: auto; } /* your battle */
+  .cb-create > :nth-child(2) { grid-column: 1; grid-row: 5; flex-direction: column; align-items: stretch; margin-bottom: 0; } /* cost + button */
+  .cb-create > :nth-child(5) { grid-column: 2; grid-row: 2 / 6; min-height: 0; overflow-y: auto; margin-bottom: 0; padding-right: 4px; } /* all cases */
+  .cb-case-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+}
