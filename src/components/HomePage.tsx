@@ -1,5 +1,5 @@
 import { useCoin } from "../coin";
-import { formatValue } from "../utils";
+import { formatValue, valueToCoins } from "../utils";
 import { NavIcon, type Page } from "./Navbar";
 import "./home.css";
 
@@ -85,13 +85,13 @@ export default function HomePage({ username, coins, inventoryValue, profit, tota
             <div className="home-stat">
               <span>Profit</span>
               <b className={profit < 0 ? "is-neg" : profit > 0 ? "is-pos" : ""}>
-                💎 {profit < 0 ? "-" : profit > 0 ? "+" : ""}
-                {formatValue(Math.abs(profit))}
+                {coin} {profit < 0 ? "-" : profit > 0 ? "+" : ""}
+                {formatValue(Math.abs(valueToCoins(profit)))}
               </b>
             </div>
             <div className="home-stat">
               <span>Wagered</span>
-              <b>💎 {formatValue(totalWagered)}</b>
+              <b>{coin} {formatValue(valueToCoins(totalWagered))}</b>
             </div>
           </div>
         )}

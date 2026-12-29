@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import type { LeaderboardEntry } from "../types";
-import { formatValue } from "../utils";
+import { useCoin } from "../coin";
+import { formatValue, valueToCoins } from "../utils";
 
 const medals = ["🥇", "🥈", "🥉"];
 
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function Leaderboard({ me }: Props) {
+  const coin = useCoin();
   const [players, setPlayers] = useState<LeaderboardEntry[] | null>(null);
   const [error, setError] = useState("");
 
@@ -62,10 +64,10 @@ export default function Leaderboard({ me }: Props) {
             <div key={i} className="table__row">
               <div className="table__rank">{medals[i] ?? i + 1}</div>
               <div className="table__user">{p.username}</div>
-              <div className="text-accent">💎 {formatValue(p.totalWagered)}</div>
+              <div className="text-accent">{coin} {formatValue(valueToCoins(p.totalWagered))}</div>
               <div className={p.profit >= 0 ? "text-win" : "text-danger"}>
                 {p.profit < 0 ? "-" : ""}
-                {formatValue(Math.abs(p.profit))}
+                {coin} {formatValue(Math.abs(valueToCoins(p.profit)))}
               </div>
             </div>
           ))}
@@ -76,10 +78,10 @@ export default function Leaderboard({ me }: Props) {
               <div className="table__user">
                 {me.username} <span className="tag">Your profit</span>
               </div>
-              <div className="text-accent">💎 {formatValue(me.totalWagered)}</div>
+              <div className="text-accent">{coin} {formatValue(valueToCoins(me.totalWagered))}</div>
               <div className={me.profit >= 0 ? "text-win" : "text-danger"}>
                 {me.profit < 0 ? "-" : ""}
-                {formatValue(Math.abs(me.profit))}
+                {coin} {formatValue(Math.abs(valueToCoins(me.profit)))}
               </div>
             </div>
           )}
