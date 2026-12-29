@@ -84,32 +84,13 @@ interface Particle {
   color: string;
 }
 
-/* ---------- the rocket (original design, drawn in code, points up) ---------- */
+/* ---------- the rocket (simple flat green and white, drawn in code, points up) ---------- */
 
 function Rocket() {
-  const hull = "M60 6 C88 28 94 70 88 114 L32 114 C26 70 32 28 60 6 Z";
+  const hull = "M60 8 C82 30 90 62 88 112 L32 112 C30 62 38 30 60 8 Z";
   return (
     <svg viewBox="0 0 120 150" width={ASTRO_W} height={ASTRO_H} aria-hidden="true" style={{ overflow: "visible" }}>
       <defs>
-        <linearGradient id="rk-hull" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#d9e6e0" />
-          <stop offset="0.4" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#aebfb8" />
-        </linearGradient>
-        <linearGradient id="rk-nose" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#2ee27d" />
-          <stop offset="0.45" stopColor="#7dffb0" />
-          <stop offset="1" stopColor="#16a85a" />
-        </linearGradient>
-        <linearGradient id="rk-fin" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#2ee27d" />
-          <stop offset="1" stopColor="#12924d" />
-        </linearGradient>
-        <radialGradient id="rk-glass" cx="0.35" cy="0.3" r="0.85">
-          <stop offset="0" stopColor="#a6ffd0" />
-          <stop offset="0.5" stopColor="#1aa85f" />
-          <stop offset="1" stopColor="#0a2a1a" />
-        </radialGradient>
         <clipPath id="rk-clip">
           <path d={hull} />
         </clipPath>
@@ -117,31 +98,33 @@ function Rocket() {
 
       {/* flame */}
       <g className="astro__flame">
-        <path d="M44 116 Q60 184 76 116 Z" fill="#22c55e" />
-        <path d="M50 116 Q60 160 70 116 Z" fill="#8dffb8" />
-        <path d="M55 116 Q60 140 65 116 Z" fill="#eafff3" />
+        <path d="M46 114 Q60 172 74 114 Z" fill="#ff8a3d" />
+        <path d="M51 114 Q60 150 69 114 Z" fill="#ffd54a" />
       </g>
 
       {/* fins */}
-      <path d="M32 80 C14 92 10 110 12 128 C22 124 30 120 36 112 Z" fill="url(#rk-fin)" />
-      <path d="M88 80 C106 92 110 110 108 128 C98 124 90 120 84 112 Z" fill="url(#rk-fin)" />
-
-      {/* nozzle */}
-      <path d="M46 112 L42 124 Q60 130 78 124 L74 112 Z" fill="#1b2a24" />
+      <path d="M33 78 L10 124 L34 112 Z" fill="#00f5b4" />
+      <path d="M87 78 L110 124 L86 112 Z" fill="#00f5b4" />
 
       {/* body */}
-      <path d={hull} fill="url(#rk-hull)" />
+      <path d={hull} fill="#f4f6fc" />
       <g clipPath="url(#rk-clip)">
-        <rect x="20" y="0" width="80" height="38" fill="url(#rk-nose)" />
-        <rect x="20" y="98" width="80" height="6" fill="#2ee27d" />
-        <path d="M40 28 C35 50 35 80 37 104" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" fill="none" opacity="0.6" />
+        {/* green nose */}
+        <rect x="20" y="0" width="80" height="40" fill="#00f5b4" />
+        {/* shade on the right side */}
+        <rect x="62" y="0" width="40" height="120" fill="#cfd6ea" opacity="0.45" />
+        {/* stripe */}
+        <rect x="20" y="92" width="80" height="9" fill="#00f5b4" />
       </g>
-      <path d={hull} fill="none" stroke="#9fb3aa" strokeWidth="1.5" />
+      <path d={hull} fill="none" stroke="#dfe4f2" strokeWidth="1.5" />
 
       {/* window */}
-      <circle cx="60" cy="66" r="17" fill="#ffffff" stroke="#9fb3aa" strokeWidth="1.5" />
-      <circle cx="60" cy="66" r="12.5" fill="url(#rk-glass)" />
-      <path d="M53 61 Q56 55 62 55" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity="0.9" />
+      <circle cx="60" cy="64" r="14" fill="#e3e8f5" stroke="#cfd6ea" strokeWidth="1.5" />
+      <circle cx="60" cy="64" r="10.5" fill="#141a2c" />
+      <path d="M53.5 60 Q57 55.5 63 56.5" stroke="#6fe3ff" strokeWidth="2" strokeLinecap="round" fill="none" />
+
+      {/* nozzle */}
+      <rect x="44" y="112" width="32" height="5" rx="2.5" fill="#2b3350" />
     </svg>
   );
 }
