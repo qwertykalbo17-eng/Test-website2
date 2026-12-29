@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSPr
 import { useCoin } from "../coin";
 import type { CrazyArrowColor, CrazyBonusData, WheelState, WheelTarget } from "../types";
 import { img } from "../utils";
+import { flipTransform } from "./CoinFlip";
 
 interface Props {
   state: WheelState | null;
@@ -14,8 +15,6 @@ interface Props {
   onBet: (target: WheelTarget, amount: number) => Promise<void>;
   /** persists the player's chosen Red/Green/Blue arrow when Crazy Time hits */
   onChooseArrow?: (roundId: number, arrow: CrazyArrowColor) => Promise<void>;
-  /** saves the Cash Hunt box (1-9) the player picked */
-  onChooseBox?: (roundId: number, box: number) => Promise<void>;
   /** the round is over: reload the wheel and your coins */
   onRoundEnd: () => void;
   /** reload the wheel (used to fetch the result as soon as betting closes) */
@@ -24,23 +23,22 @@ interface Props {
   onRepeat: (bets: [WheelTarget, number][]) => Promise<boolean>;
 }
 
-const TARGETS: WheelTarget[] = ["2x", "3x", "5x", "10x", "coinflip", "bonus", "cashhunt", "crazytime"];
+const TARGETS: WheelTarget[] = ["2x", "3x", "5x", "10x", "coinflip", "bonus", "crazytime"];
 
 const LABEL: Record<WheelTarget, string> = {
   "2x": "2X",
-  "3x": "2X",
+  "3x": "3X",
   "5x": "5X",
   "10x": "10X",
   coinflip: "COINFLIP",
-  bonus: "RANDOM MULTI",
-  crazytime: "TRIPLE ARROW",
-  cashhunt: "MYSTERY BOX",
+  bonus: "BONUS",
+  crazytime: "CRAZY TIME",
 };
 
 const ARROWS: { color: CrazyArrowColor; label: string }[] = [
-  { color: "red", label: "RED" },
-  { color: "green", label: "GREEN" },
-  { color: "blue", label: "BLUE" },
+  { color: "red", label: "RED ARROW" },
+  { color: "green", label: "GREEN ARROW" },
+  { color: "blue", label: "BLUE ARROW" },
 ];
 
 /** Same chances as the database, only used to make the strip look natural. */
@@ -52,13 +50,12 @@ const WEIGHTS: [WheelTarget, number][] = [
   ["coinflip", 7],
   ["bonus", 5],
   ["crazytime", 3],
-  ["cashhunt", 3],
 ];
 
 const WEIGHT_TOTAL = WEIGHTS.reduce((sum, [, w]) => sum + w, 0);
 
-const BONUS_MIN = 10;
-const BONUS_MAX = 100;
+const BONUS_MIN = 11;
+const BONUS_MAX = 99;
 
 const COUNT = 62;
 const START = 7;
@@ -71,17 +68,12 @@ const BONUS_ANIM = 7500;
 const CRAZY_PICK_WINDOW = 5000;
 /** Upper limit only: the real length is whatever the round gives (see crazy_timing.sql). */
 const CRAZY_ANIM = 60000;
-/** Cash Hunt: 8 s to pick a box, then 5 s while the boxes open. Must match wheel_hunt_pick() / wheel_state(). */
-const HUNT_PICK_WINDOW = 8000;
-const HUNT_REVEAL = 5000;
-/** gap between two boxes opening */
-const HUNT_STAGGER = 350;
 /** The finished result stays on screen this long before the next round starts. */
 const RESULT_HOLD = 3000;
 
 /** How long a bonus animation plays, leaving RESULT_HOLD of the round for showing the result. */
 function bonusAnimMs(result: WheelTarget | null, windowMs: number): number {
-  const full = result === "crazytime" ? CRAZY_ANIM : result === "cashhunt" ? HUNT_PICK_WINDOW + HUNT_REVEAL : BONUS_ANIM;
+  const full = result === "crazytime" ? CRAZY_ANIM : BONUS_ANIM;
   return Math.max(1500, Math.min(full, Math.max(1000, windowMs) - RESULT_HOLD));
 }
 
@@ -119,13 +111,8 @@ function pickWeighted(r: number): WheelTarget {
 const easeOut = (t: number) =>
   1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 4);
 
-const easeInOutCubic = (t: number) => {
-  const c = Math.min(Math.max(t, 0), 1);
+const easeOutSoft = (t: number) => 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
 
-  return c < 0.5
-    ? 4 * c * c * c
-    : 1 - Math.pow(-2 * c + 2, 3) / 2;
-};
 
 function fmt(n: number) {
   return Math.floor(n).toLocaleString("en-US");
@@ -135,7 +122,7 @@ function fmt(n: number) {
  * Deterministic fallback simulation matching the SQL Crazy Time logic:
  * - Board has 10x (10), 20x (5), 30x (3), 50x (2), 100x (1), and 5-10 DOUBLE slots.
  * - Pre-spin boost (`preBoostMult`) is applied to ALL multipliers before the 3 arrows spin.
- * - When an arrow hits DOUBLE, only that arrow's own multiplier doubles and only that arrow respins.
+ * - When an arrow hits DOUBLE, all board multipliers double and ONLY that arrow color respins.
  * - Highest multiplier across red, green, and blue is recorded in round history.
  */
 function buildCrazySimulation(roundId: number, preBoostMult: number): CrazyBonusData {
@@ -158,31 +145,36 @@ function buildCrazySimulation(roundId: number, preBoostMult: number): CrazyBonus
     rawSlots[j] = tmp;
   }
 
+  let boardDoubleFactor = 1;
   const arrowColors: CrazyArrowColor[] = ["red", "green", "blue"];
   const baseLandedByColor: Record<CrazyArrowColor, number> = { red: 10, green: 10, blue: 10 };
-  const factorByColor: Record<CrazyArrowColor, number> = { red: 1, green: 1, blue: 1 };
   const stepsByColor: Record<CrazyArrowColor, string[]> = { red: [], green: [], blue: [] };
 
-  // a DOUBLE doubles only the arrow that hit it, and that arrow spins again
   for (const color of arrowColors) {
-    for (let guard = 0; guard < 6; guard++) {
-      const picked = rawSlots[Math.floor(rng() * rawSlots.length)];
+    let respinsLeft = 1;
+    let guard = 0;
+
+    while (respinsLeft > 0 && guard < 5) {
+      guard += 1;
+      respinsLeft -= 1;
+
+      const slotIdx = Math.floor(rng() * rawSlots.length);
+      const picked = rawSlots[slotIdx];
 
       if (picked.kind === "double") {
-        factorByColor[color] *= 2;
-        stepsByColor[color].push(`DOUBLE (x${factorByColor[color]})`);
+        boardDoubleFactor *= 2;
+        respinsLeft += 1;
+        stepsByColor[color].push(`DOUBLE (x${boardDoubleFactor})`);
       } else {
         baseLandedByColor[color] = picked.baseValue;
-        stepsByColor[color].push(`${picked.baseValue * preBoostMult * factorByColor[color]}x`);
-        break;
+        stepsByColor[color].push(`${picked.baseValue * preBoostMult * boardDoubleFactor}x`);
       }
     }
   }
 
-  const boardDoubleFactor = Math.max(factorByColor.red, factorByColor.green, factorByColor.blue);
-  const redFinal = baseLandedByColor.red * preBoostMult * factorByColor.red;
-  const greenFinal = baseLandedByColor.green * preBoostMult * factorByColor.green;
-  const blueFinal = baseLandedByColor.blue * preBoostMult * factorByColor.blue;
+  const redFinal = baseLandedByColor.red * preBoostMult * boardDoubleFactor;
+  const greenFinal = baseLandedByColor.green * preBoostMult * boardDoubleFactor;
+  const blueFinal = baseLandedByColor.blue * preBoostMult * boardDoubleFactor;
 
   return {
     baseMultipliers: {
@@ -211,41 +203,35 @@ const ARROW_HEX: Record<CrazyArrowColor, string> = {
   blue: "#38bdf8",
 };
 
+/** Share of each spin segment the strip is moving; the rest is a pause to show where it landed. */
+const CRAZY_SPIN_FRAC = 0.75;
 /** The strip shows the Crazy Time multipliers. The 3 arrows sit on neighbouring tiles: red, green (centre), blue. */
 const CRAZY_TILES = 96;
 const CRAZY_START = 7;
 /** Tiles between the centre arrow and each side arrow. */
 const ARROW_GAP = 2;
-/**
- * Same feel as the main wheel: the main strip travels 45 tiles in 8 s with a fast start and a long slow stop.
- * A respin is shorter (5 s), so it travels 28 tiles to start just as fast.
- */
-const CRAZY_FIRST_TRAVEL = 45;
-const CRAZY_RESPIN_TRAVEL = 28;
-/** Moving time and the pause (to look at where the arrows landed) of every spin round. Must match crazy_fix.sql. */
-const CZ_SPIN = (k: number) => (k === 0 ? 8000 : 5000);
-const CZ_PAUSE = (k: number) => (k === 0 ? 2000 : 1500);
-
-const CZ_BASES = [10, 20, 30, 50, 100];
+const CRAZY_FIRST_TRAVEL = 12;
+const CRAZY_RESPIN_TRAVEL = 6;
 
 interface CrazyPlan {
   /** for each arrow: one entry per landing (a DOUBLE is followed by a respin) */
   paths: Record<CrazyArrowColor, { double: boolean }[]>;
   /** number of spin rounds: 1 = first spin, each extra one is a respin */
   segCount: number;
+  /** board double factor before segment j (index segCount = final) */
+  factors: number[];
   /** arrows that hit DOUBLE in each segment */
   doubleHits: CrazyArrowColor[][];
   /** strip position (tile index under the centre marker): [start, end of spin 0, end of spin 1, ...] */
   idx: number[];
   /** what each arrow landed on, in order, e.g. ["DOUBLE (x2)", "40x"] */
   texts: Record<CrazyArrowColor, string[]>;
-  /** the multiplier (10, 20, 30, 50 or 100) each arrow ends on, before the boost and its own doubles */
-  bases: Record<CrazyArrowColor, number>;
 }
 
-/** One tile of the Crazy Time strip: a multiplier (shown with the boost) or a DOUBLE. */
+/** One tile of the Crazy Time strip: a multiplier (or a DOUBLE). */
 interface CrazyTile {
-  base: number | "double";
+  text: string;
+  tier: "10" | "20" | "30" | "50" | "100" | "double";
   /** set on the tiles an arrow lands on */
   arrow?: CrazyArrowColor;
   /** the spin round that arrow lands there */
@@ -253,7 +239,7 @@ interface CrazyTile {
 }
 
 /** Turns the round's result (each arrow's steps, e.g. ["DOUBLE (x2)", "40x"]) into a spin plan. */
-function buildCrazyPlan(bonus: CrazyBonusData, boost: number): CrazyPlan {
+function buildCrazyPlan(bonus: CrazyBonusData): CrazyPlan {
   const paths: CrazyPlan["paths"] = { red: [], green: [], blue: [] };
   const texts: CrazyPlan["texts"] = { red: [], green: [], blue: [] };
   for (const color of ARROW_ORDER) {
@@ -265,33 +251,27 @@ function buildCrazyPlan(bonus: CrazyBonusData, boost: number): CrazyPlan {
 
   const segCount = Math.max(1, ...ARROW_ORDER.map((c) => paths[c].length));
   const doubleHits: CrazyArrowColor[][] = [];
+  const factors = [1];
   for (let k = 0; k < segCount; k++) {
     const hits = ARROW_ORDER.filter((c) => paths[c][k]?.double);
     doubleHits.push(hits);
+    factors.push(factors[k] * Math.pow(2, hits.length));
   }
 
-  const idx = [CRAZY_START];
+    const idx = [CRAZY_START];
   for (let k = 0; k < segCount; k++) idx.push(idx[k] + (k === 0 ? CRAZY_FIRST_TRAVEL : CRAZY_RESPIN_TRAVEL));
 
-  // final multiplier = base x boost x every DOUBLE, so the base each arrow ended on follows from the result
-  const bases = { red: 10, green: 10, blue: 10 } as Record<CrazyArrowColor, number>;
-  for (const c of ARROW_ORDER) {
-    // an arrow's final multiplier = base x boost x 2 for each DOUBLE it hit (= the spin rounds it needed - 1)
-    const raw = (bonus.arrows[c]?.finalMult ?? 10) / Math.max(1, boost) / Math.pow(2, Math.max(0, paths[c].length - 1));
-    bases[c] = CZ_BASES.reduce((best, v) => (Math.abs(v - raw) < Math.abs(best - raw) ? v : best), 10);
-  }
-
-  return { paths, segCount, doubleHits, idx, texts, bases };
+  return { paths, segCount, factors, doubleHits, idx, texts };
 }
 
-const tierOfValue = (v: number): "10" | "20" | "30" | "50" | "100" => (v < 20 ? "10" : v < 30 ? "20" : v < 50 ? "30" : v < 100 ? "50" : "100");
+const tierOfValue = (v: number): CrazyTile["tier"] => (v < 20 ? "10" : v < 30 ? "20" : v < 50 ? "30" : v < 100 ? "50" : "100");
 
 /**
  * The strip while Crazy Time plays: the multipliers of the Crazy Time board (and DOUBLE tiles).
- * Deterministic per round. After every spin round the tiles under the arrows are exactly what
+ * Deterministic per round. After every spin round the 3 tiles under the arrows are exactly what
  * the red / green / blue arrows landed on. Only an arrow that hit DOUBLE spins again.
  */
-function buildCrazyTiles(roundId: number, doubleCount: number, plan: CrazyPlan | null): CrazyTile[] {
+function buildCrazyTiles(roundId: number, doubleCount: number, plan: CrazyPlan | null, boost: number): CrazyTile[] {
   const rng = mulberry32(roundId * 6364136223 + 4242);
   const doubles = Math.max(1, doubleCount || 7);
   const bag: [number | "double", number][] = [
@@ -303,9 +283,8 @@ function buildCrazyTiles(roundId: number, doubleCount: number, plan: CrazyPlan |
     ["double", doubles],
   ];
   const total = bag.reduce((a, [, w]) => a + w, 0);
-  const count = Math.max(CRAZY_TILES, plan ? plan.idx[plan.segCount] + ARROW_GAP + 14 : 0);
 
-  const tiles: CrazyTile[] = Array.from({ length: count }, () => {
+  const tiles: CrazyTile[] = Array.from({ length: CRAZY_TILES }, () => {
     let x = rng() * total;
     let pick: number | "double" = 10;
     for (const [v, w] of bag) {
@@ -315,7 +294,9 @@ function buildCrazyTiles(roundId: number, doubleCount: number, plan: CrazyPlan |
       }
       x -= w;
     }
-    return { base: pick };
+    return pick === "double"
+      ? { text: "x2", tier: "double" as const }
+      : { text: `${pick * boost}x`, tier: String(pick) as CrazyTile["tier"] };
   });
 
   for (let k = 0; plan && k < plan.segCount; k++) {
@@ -323,39 +304,44 @@ function buildCrazyTiles(roundId: number, doubleCount: number, plan: CrazyPlan |
       const t = plan.texts[c][k];
       if (!t) return; // this arrow is not spinning in this round
       const slot = plan.idx[k + 1] + (i - 1) * ARROW_GAP; // red = left, green = centre, blue = right
-      tiles[slot] = { base: t.startsWith("DOUBLE") ? "double" : plan.bases[c], arrow: c, seg: k };
+      if (t.startsWith("DOUBLE")) {
+        tiles[slot] = { text: "x2", tier: "double", arrow: c, seg: k };
+      } else {
+        const v = parseFloat(t);
+        tiles[slot] = { text: t, tier: tierOfValue(Number.isFinite(v) ? v / Math.max(1, plan.factors[k]) : 10), arrow: c, seg: k };
+      }
     });
   }
   return tiles;
 }
 
-/** Splits the Crazy Time animation into one time slice per spin round (a moving part and a pause). */
-function crazyTimeline(segCount: number, availMs: number) {
-  let need = 0;
-  for (let k = 0; k < segCount; k++) need += CZ_SPIN(k) + CZ_PAUSE(k);
-  // an old, shorter round is squeezed to fit instead of running over
-  const f = need > availMs ? Math.max(0.3, availMs / Math.max(1, need)) : 1;
+const easeOutQuad = (t: number) => 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 2);
+
+/** Splits the Crazy Time animation into one time slice per spin round. */
+function crazyTimeline(segCount: number, totalMs: number) {
+  const weights = Array.from({ length: segCount }, (_, k) => (k === 0 ? 1.4 : 1));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const durs = weights.map((w) => (totalMs * w) / sum);
   const starts: number[] = [];
-  const spins: number[] = [];
   let t = 0;
-  for (let k = 0; k < segCount; k++) {
+  for (const d of durs) {
     starts.push(t);
-    spins.push(CZ_SPIN(k) * f);
-    t += (CZ_SPIN(k) + CZ_PAUSE(k)) * f;
+    t += d;
   }
-  return { starts, spins, total: t };
+  return { starts, durs, total: totalMs };
 }
 
 type CrazyTimeline = ReturnType<typeof crazyTimeline>;
 
-/** Strip position (as a tile index) `elapsed` ms after the Crazy Time spin starts. Same easing as the main wheel. */
+/** Strip position (as a tile index) `elapsed` ms after the Crazy Time spin starts. */
 function crazyStripIndex(plan: CrazyPlan, elapsed: number, tl: CrazyTimeline): number {
   for (let k = 0; k < plan.segCount; k++) {
     const s = tl.starts[k];
-    const spinLen = tl.spins[k];
+    const spinLen = tl.durs[k] * CRAZY_SPIN_FRAC;
     if (elapsed >= s + spinLen) continue;
     if (elapsed <= s) return plan.idx[k];
-    return plan.idx[k] + (plan.idx[k + 1] - plan.idx[k]) * easeOut((elapsed - s) / spinLen);
+    const ease = k === 0 ? easeOutSoft : easeOutQuad; // respins glide gently so you can follow them
+    return plan.idx[k] + (plan.idx[k + 1] - plan.idx[k]) * ease((elapsed - s) / spinLen);
   }
   return plan.idx[plan.segCount];
 }
@@ -394,7 +380,7 @@ const bestText = (m: number | null) => (m ? `Highest in last 100: ${m}x` : "High
 /* ---------- icons ---------- */
 
 function Icon({ kind }: { kind: WheelTarget }) {
-  if (kind === "2x" || kind === "3x" || kind === "5x") {
+  if (kind === "2x" || kind === "5x") {
     return (
       <svg viewBox="0 0 32 32" className="wicon" aria-hidden="true">
         <path
@@ -405,7 +391,7 @@ function Icon({ kind }: { kind: WheelTarget }) {
     );
   }
 
-  if (kind === "10x") {
+  if (kind === "3x" || kind === "10x") {
     return (
       <svg viewBox="0 0 32 32" className="wicon" aria-hidden="true">
         <path d="M28 4 L17.8 19.8 L12.2 14.2 Z" fill="currentColor" />
@@ -429,33 +415,9 @@ function Icon({ kind }: { kind: WheelTarget }) {
   if (kind === "crazytime") {
     return (
       <svg viewBox="0 0 32 32" className="wicon" aria-hidden="true">
-        <path d="M18.5 3L7 18h7.5L12.5 29 25 13h-7.8z" fill="currentColor" />
-      </svg>
-    );
-  }
-
-  if (kind === "cashhunt") {
-    return (
-      <svg viewBox="0 0 32 32" className="wicon" aria-hidden="true">
-        <path
-          d="M11 12.2C11 8.9 13.2 7 16.1 7c2.9 0 5 1.8 5 4.5 0 1.9-1 3-2.6 4.1-1.4 1-2 1.7-2 3.2v.7"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="16.5" cy="25" r="2.2" fill="currentColor" />
-      </svg>
-    );
-  }
-
-  if (kind === "coinflip") {
-    return (
-      <svg viewBox="0 0 32 32" className="wicon" aria-hidden="true">
-        <circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.6" />
-        <circle cx="16" cy="16" r="6.5" fill="currentColor" opacity="0.4" />
-        <path d="M16 11v10M13.2 13.2c.5-.8 1.4-1.2 2.6-1.2 1.4 0 2.3.6 2.3 1.6 0 2-4.6 1-4.6 3.2 0 1 1 1.6 2.4 1.6 1 0 1.9-.4 2.4-1.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" strokeWidth="2.6" />
+        <path d="M16 5v6M25.5 16h-6M16 27v-6M6.5 16h6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="3.5" fill="currentColor" />
       </svg>
     );
   }
@@ -498,8 +460,6 @@ const Strip = memo(function Strip({
   pick,
   done,
   startX,
-  boost,
-  factor,
 }: {
   tiles: StripTile[];
   tile: number;
@@ -510,36 +470,19 @@ const Strip = memo(function Strip({
   done: number;
   /** where the strip starts, so a new strip never flashes at x = 0 before the animation takes over */
   startX: number;
-  /** Crazy Time: the boost every multiplier already has */
-  boost: number;
-  /** Crazy Time: the doubling the respinning arrows are playing for (shown on the tiles that are not an arrow's result) */
-  factor: number;
 }) {
   return (
     <div className="wstrip__track" ref={trackRef} style={{ gap: GAP, transform: `translate3d(${startX}px,0,0)` }}>
       {tiles.map((t, i) => {
         if (typeof t !== "string") {
           const landed = t.arrow !== undefined && t.seg !== undefined && t.seg < done;
-          const isDouble = t.base === "double";
-          // the tile an arrow lands on already carries that arrow's own doubles (one per earlier spin round);
-          // every other tile shows the multiplier the respinning arrows are playing for
-          const own = t.arrow !== undefined && t.seg !== undefined;
-          const mult = own ? Math.pow(2, t.seg as number) : factor;
-          const text = isDouble ? "x2" : `${(t.base as number) * boost * mult}x`;
-          const tier = isDouble ? "double" : tierOfValue(t.base as number);
           return (
             <div
               key={i}
-              className={`wtile wtile--cz-${tier} ${landed ? "is-landed" : ""} ${landed && pick === t.arrow ? "is-pick" : ""}`}
+              className={`wtile wtile--cz-${t.tier} ${landed ? "is-landed" : ""} ${landed && pick === t.arrow ? "is-pick" : ""}`}
               style={{ width: tile, height: tile, ...(landed && t.arrow ? ({ "--ac": ARROW_HEX[t.arrow] } as CSSProperties) : null) }}
             >
-              <span
-                key={isDouble ? "d" : mult}
-                className={`wtile__cz ${!isDouble && mult > 1 ? "is-pop" : ""}`}
-                style={text.length >= 7 ? { fontSize: 13 } : text.length === 6 ? { fontSize: 15 } : text.length === 5 ? { fontSize: 18 } : undefined}
-              >
-                {text}
-              </span>
+              <span className="wtile__cz">{t.text}</span>
             </div>
           );
         }
@@ -551,7 +494,7 @@ const Strip = memo(function Strip({
           >
             <Icon kind={t} />
             <span className="wtile__label">
-              {t === "bonus" ? "RANDOM" : t === "coinflip" ? "FLIP" : t === "crazytime" ? "ARROWS" : t === "cashhunt" ? "MYSTERY" : LABEL[t]}
+              {t === "bonus" ? "BONUS" : t === "coinflip" ? "FLIP" : t === "crazytime" ? "CRAZY" : LABEL[t]}
             </span>
           </div>
         );
@@ -571,7 +514,6 @@ export default function WheelPage({
   onLogin,
   onBet,
   onChooseArrow,
-  onChooseBox,
   onRoundEnd,
   onRefresh,
   onRepeat,
@@ -585,8 +527,6 @@ export default function WheelPage({
   const [arrowLocked, setArrowLocked] = useState(false);
   /** where the Crazy Time arrows are: -1 = not started, 2k = spin k running, 2k+1 = spin k landed */
   const [crazyStage, setCrazyStage] = useState(-1);
-  /** Cash Hunt: the box (1-9) you clicked, shown at once while the server saves it */
-  const [pickedBox, setPickedBox] = useState<number | null>(null);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -635,14 +575,6 @@ export default function WheelPage({
     }
   }, [state?.id, state?.my_arrow]);
 
-  useEffect(() => {
-    setPickedBox(null);
-  }, [state?.id]);
-
-  useEffect(() => {
-    if (state?.my_box) setPickedBox(state.my_box);
-  }, [state?.my_box]);
-
   const now = clock + offset;
   const roundId = state?.id ?? 0;
 
@@ -690,7 +622,7 @@ export default function WheelPage({
     return copy;
   }, [tiles, result]);
 
-  const hasBonus = result === "bonus" || result === "coinflip" || result === "crazytime" || result === "cashhunt";
+  const hasBonus = result === "bonus" || result === "coinflip" || result === "crazytime";
   const resultBoost = result && boostTarget === result ? boostMult : 1;
 
   // the wheel is polled every 1.5s and gives a fresh object each time: compare by content
@@ -710,13 +642,13 @@ export default function WheelPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [result, crazyKey]
   );
-  const crazyPlan: CrazyPlan | null = useMemo(() => (realBonus ? buildCrazyPlan(realBonus, resultBoost) : null), [realBonus, resultBoost]);
+  const crazyPlan: CrazyPlan | null = useMemo(() => (realBonus ? buildCrazyPlan(realBonus) : null), [realBonus]);
 
   /** Crazy Time: once the strip has landed on CRAZY, the same strip turns into the Crazy Time multipliers. */
   const crazyMode = spun && result === "crazytime";
   const crazyTiles = useMemo<StripTile[]>(
-    () => (crazyMode ? buildCrazyTiles(roundId, realBonus?.doubleCount ?? 7, crazyPlan) : []),
-    [crazyMode, realBonus, crazyPlan, roundId]
+    () => (crazyMode ? buildCrazyTiles(roundId, realBonus?.doubleCount ?? 7, crazyPlan, resultBoost) : []),
+    [crazyMode, realBonus, crazyPlan, roundId, resultBoost]
   );
 
   const chosenCrazyMult =
@@ -729,18 +661,10 @@ export default function WheelPage({
       ? crazyBonus.highestMult
       : null;
 
-  /* Cash Hunt: the boxes already include the boost */
-  const huntBoxes = result === "cashhunt" ? (state?.cash_hunt?.boxes ?? null) : null;
-  const myBox = state?.my_box ?? pickedBox;
-  const huntTop = huntBoxes ? Math.max(...huntBoxes) : null;
-  const huntMine = huntBoxes && myBox ? (huntBoxes[myBox - 1] ?? null) : null;
-
   const effectiveMult =
     result === "crazytime"
       ? chosenCrazyMult
-      : result === "cashhunt"
-        ? huntMine ?? huntTop
-        : state?.mult != null
+      : state?.mult != null
         ? state.mult * resultBoost
         : null;
 
@@ -787,26 +711,16 @@ export default function WheelPage({
     const el = coinRef.current;
     if (!el) return;
 
-    const targetOffset = (state?.mult ?? 0) >= 11 ? 180 : 0;
+    const landOn = state?.mult === 25 ? "Tails" : "Heads";
     const coinDur = bonusAnimMs("coinflip", roundEnds - spinEnds);
     let raf = 0;
 
+    // same motion as the coinflip game: tiny -> big while spinning -> lands on the result
     const tickCoin = () => {
       const n = Date.now() + offsetRef.current;
-      const elapsed = Math.max(0, n - spinEnds);
-      const p = Math.min(1, elapsed / coinDur);
-      const eased = easeInOutCubic(p);
-      const angle = 360 * 6 * eased + targetOffset * eased;
-      const lift = Math.sin(p * Math.PI) * 14;
-      const scale = 1 + Math.sin(p * Math.PI) * 0.14;
-
-      el.style.transform = `translate3d(0, ${-lift}px, 0) scale(${scale}) rotateY(${angle}deg)`;
-
-      if (p < 1) {
-        raf = requestAnimationFrame(tickCoin);
-      } else {
-        el.style.transform = `translate3d(0, 0, 0) scale(1) rotateY(${360 * 6 + targetOffset}deg)`;
-      }
+      const p = Math.min(1, Math.max(0, n - spinEnds) / coinDur);
+      el.style.transform = flipTransform(p, landOn, 1.35);
+      if (p < 1) raf = requestAnimationFrame(tickCoin);
     };
 
     raf = requestAnimationFrame(tickCoin);
@@ -833,18 +747,12 @@ export default function WheelPage({
     const t4 = setTimeout(onRefresh, reveal + 120);
     const t5 = setTimeout(onRefresh, reveal + 600);
 
-    const huntOpen = Math.max(0, state.spin_ends_at + HUNT_PICK_WINDOW - (Date.now() + offsetRef.current));
-    const t6 = setTimeout(onRefresh, huntOpen + 120);
-    const t7 = setTimeout(onRefresh, huntOpen + 600);
-
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
       clearTimeout(t4);
       clearTimeout(t5);
-      clearTimeout(t6);
-      clearTimeout(t7);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.id, state?.betting_ends_at, state?.ends_at]);
@@ -886,7 +794,7 @@ export default function WheelPage({
       if (elapsed >= 0) {
         let seg = 0;
         for (let k = 0; k < crazyPlan.segCount; k++) if (elapsed >= tl.starts[k]) seg = k;
-        const spinning = elapsed - tl.starts[seg] < tl.spins[seg];
+        const spinning = elapsed - tl.starts[seg] < tl.durs[seg] * CRAZY_SPIN_FRAC;
         stage = seg * 2 + (spinning ? 0 : 1);
       }
       if (stage !== last) {
@@ -904,7 +812,7 @@ export default function WheelPage({
   useEffect(() => {
     if (!state || !result || effectiveMult == null) return;
     if (phase !== "reveal" || reported.current === state.id) return;
-    if ((result === "crazytime" || result === "cashhunt") && !bonusDone) return;
+    if (result === "crazytime" && !bonusDone) return;
 
     reported.current = state.id;
 
@@ -1026,7 +934,7 @@ export default function WheelPage({
 
   function selectArrowWhenHit(color: CrazyArrowColor) {
     if (!spun || result !== "crazytime") return;
-    if (arrowLocked || !hasCrazyPlayer || !inCrazyPickPhase) return;
+    if (arrowLocked) return;
     setChosenArrow(color);
     setArrowLocked(true);
     if (loggedIn && onChooseArrow && state) {
@@ -1034,25 +942,18 @@ export default function WheelPage({
     }
   }
 
-  function pickBox(box: number) {
-    if (!inHuntPick || !hasHuntBet || !state) return;
-    const before = myBox;
-    setPickedBox(box);
-    onChooseBox?.(state.id, box).catch(() => setPickedBox(before));
-  }
-
   function multLabel(target: WheelTarget) {
     const m = boostTarget === target ? boostMult : 1;
 
-    if (target === "cashhunt") return m > 1 ? `Pick 1 of 9 · x${m}` : "Pick 1 of 9";
-
     if (target === "2x") return `${2 * m}x`;
-    if (target === "3x") return `${2 * m}x`;
+    if (target === "3x") return `${3 * m}x`;
     if (target === "5x") return `${5 * m}x`;
     if (target === "10x") return `${10 * m}x`;
-    if (target === "coinflip") return m > 1 ? `Up to ${100 * m}x` : "Up to 100x";
+    if (target === "coinflip") return `${7 * m}x / ${25 * m}x`;
     if (target === "crazytime") {
-      return m > 1 ? `Up to ${100 * m}x` : "Up to 100x";
+      return m > 1
+        ? `3 Arrows · Board ${m}x`
+        : "3 Arrows · 10x–100x + 2x";
     }
     return `${BONUS_MIN * m}x – ${BONUS_MAX * m}x`;
   }
@@ -1061,41 +962,8 @@ export default function WheelPage({
   const progress = state ? Math.min(1, Math.max(0, (bettingEnds - now) / 11000)) : 0;
   const winIndex = spun && result && !crazyMode ? RES : null;
 
-  /** only players who bet on Crazy Time pick an arrow; everyone else just watches */
-  const hasCrazyPlayer = (state?.mine?.crazytime ?? 0) > 0;
-  const inCrazyPickPhase = spun && result === "crazytime" && bonusElapsed < pickWindow && (!hasCrazyPlayer || !arrowLocked);
-  const canPickArrow = inCrazyPickPhase && hasCrazyPlayer && !arrowLocked;
+  const inCrazyPickPhase = spun && result === "crazytime" && bonusElapsed < pickWindow && !arrowLocked;
   const crazyPickSecondsLeft = Math.max(0, Math.ceil((pickWindow - bonusElapsed) / 1000));
-
-  /* Cash Hunt */
-  const hasHuntBet = (state?.mine?.cashhunt ?? 0) > 0;
-  const inHuntPick = spun && result === "cashhunt" && bonusElapsed < HUNT_PICK_WINDOW;
-  const huntPickSecondsLeft = Math.max(0, Math.ceil((HUNT_PICK_WINDOW - bonusElapsed) / 1000));
-  const huntElapsed = bonusElapsed - HUNT_PICK_WINDOW;
-  /** the order the boxes open in: everyone else's first, your own box last */
-  const huntOrder = Array.from({ length: 9 }, (_, i) => i + 1).filter((b) => b !== myBox);
-  if (myBox && hasHuntBet) huntOrder.push(myBox);
-  const huntOpenAt = (box: number) => {
-    const pos = huntOrder.indexOf(box);
-    return pos * HUNT_STAGGER + (hasHuntBet && box === myBox ? 500 : 0);
-  };
-  const huntOpened = (box: number) => !!huntBoxes && (bonusDone || huntElapsed >= huntOpenAt(box));
-  const huntAllOpen = !!huntBoxes && (bonusDone || huntOrder.every((b) => huntElapsed >= huntOpenAt(b)));
-  const huntCaption = inHuntPick
-    ? hasHuntBet
-      ? `Pick a box · ${huntPickSecondsLeft}s`
-      : `Players are picking a box · ${huntPickSecondsLeft}s`
-    : !huntBoxes
-      ? "Opening the boxes…"
-      : !huntAllOpen
-        ? "Opening the boxes…"
-        : hasHuntBet
-          ? `Your box: ${huntMine ?? "?"}x`
-          : `Best box: ${huntTop}x`;
-  const huntTier = (v: number) => {
-    const b = v / Math.max(1, resultBoost);
-    return b < 10 ? "1" : b < 25 ? "2" : b < 60 ? "3" : "4";
-  };
 
   const crazySegs = crazyPlan?.segCount ?? 1;
   const crazyStageNow = bonusDone ? crazySegs * 2 - 1 : crazyStage;
@@ -1103,11 +971,18 @@ export default function WheelPage({
   const crazyDone = crazyStageNow < 0 ? 0 : Math.ceil(crazyStageNow / 2);
   /** which spin round is moving right now (-1 = none) */
   const crazySpinSeg = crazyStageNow >= 0 && crazyStageNow % 2 === 0 ? crazyStageNow / 2 : -1;
+  const crazyFactor =
+    crazyPlan && crazyBonus
+      ? bonusDone
+        ? crazyBonus.boardDoubleFactor || crazyPlan.factors[crazySegs]
+        : crazyPlan.factors[crazyDone]
+      : 1;
+
   let crazyCaption = "";
   let crazyCaptionDouble = false;
   if (crazyPlan) {
     if (inCrazyPickPhase) {
-      crazyCaption = hasCrazyPlayer ? `Pick your arrow · ${crazyPickSecondsLeft}s` : `Players are picking an arrow · ${crazyPickSecondsLeft}s`;
+      crazyCaption = "Pick your arrow before the spin starts!";
     } else if (crazyStageNow < 0) {
       crazyCaption = "Arrows ready…";
     } else if (crazySpinSeg === 0) {
@@ -1116,13 +991,13 @@ export default function WheelPage({
       const who = ARROW_ORDER.filter((c) => crazyPlan.paths[c].length > crazySpinSeg)
         .map((c) => c.toUpperCase())
         .join(" & ");
-      crazyCaption = `RESPIN · ${who} · x${Math.pow(2, crazySpinSeg)}`;
+      crazyCaption = `RESPIN · ${who} · Board x${crazyPlan.factors[crazySpinSeg]}`;
       crazyCaptionDouble = true;
     } else {
       const seg = (crazyStageNow - 1) / 2;
       const hits = crazyPlan.doubleHits[seg] ?? [];
       if (hits.length) {
-        crazyCaption = `DOUBLE! ${hits.map((c) => c.toUpperCase()).join(" & ")} · x${Math.pow(2, seg + 1)}`;
+        crazyCaption = `DOUBLE! ${hits.map((c) => c.toUpperCase()).join(" & ")} · Board x${crazyPlan.factors[seg + 1]}`;
         crazyCaptionDouble = true;
       } else {
         crazyCaption = "All arrows landed!";
@@ -1158,27 +1033,15 @@ export default function WheelPage({
             : phase === "reveal"
               ? hasBonus && !bonusDone
                 ? result === "bonus"
-                  ? "Random multiplier!"
+                  ? "Bonus round!"
                   : result === "crazytime"
                     ? inCrazyPickPhase
-                      ? hasCrazyPlayer
-                        ? `Triple Arrow! Pick Arrow · ${crazyPickSecondsLeft}s`
-                        : "Triple Arrow!"
-                      : "Triple Arrow spin!"
-                    : result === "cashhunt"
-                      ? inHuntPick
-                        ? hasHuntBet
-                          ? `Mystery Box! Pick a box · ${huntPickSecondsLeft}s`
-                          : "Mystery Box!"
-                        : "Opening the boxes…"
-                      : "Coinflip bonus!"
+                      ? `Crazy Time! Pick Arrow · ${crazyPickSecondsLeft}s`
+                      : "Crazy Time 3-Arrow Spin!"
+                    : "Coinflip bonus!"
                 : result === "crazytime"
                   ? `Top: ${highestCrazyMult}x`
-                  : result === "cashhunt"
-                    ? hasHuntBet
-                      ? `Your box: ${huntMine}x`
-                      : `Best box: ${huntTop}x`
-                    : `${effectiveMult}x`
+                  : `${effectiveMult}x`
               : "Next round starting…";
 
   return (
@@ -1239,8 +1102,6 @@ export default function WheelPage({
             pick={crazyMode ? chosenArrow : null}
             done={crazyMode ? crazyDone : 0}
             startX={width / 2 - ((crazyMode ? CRAZY_START : START) * step + tile / 2)}
-            boost={crazyMode ? resultBoost : 1}
-            factor={crazyMode && crazyPlan ? Math.pow(2, Math.min(crazyDone, crazyPlan.segCount - 1)) : 1}
           />
         </div>
 
@@ -1248,26 +1109,51 @@ export default function WheelPage({
           <div className={`wbonus wbonus--${result} ${bonusDone ? "is-done" : ""}`}>
             {result === "bonus" ? (
               <>
-                <div className="wbonus__title">RANDOM MULTIPLIER</div>
+                <div className="wbonus__title">BONUS ROUND</div>
                 <div className="wbonus__mult">{rolling}x</div>
               </>
             ) : result === "crazytime" && crazyBonus ? (
               <div className="wcrazy">
                 <div className="wbonus__title">
-                  TRIPLE ARROW
-                  {resultBoost > 1 ? ` · BOOST ${resultBoost}x` : ""}
+                  CRAZY TIME · 3 ARROWS · {crazyBonus.doubleCount} DOUBLES ON BOARD
+                  {resultBoost > 1 ? ` · PRE-SPIN BOOST ${resultBoost}x APPLIED` : ""}
+                  {crazyFactor > 1 ? ` · BOARD x${crazyFactor}` : ""}
                 </div>
 
                 {crazyPlan && (
                   <div className={`wcrazy__caption ${crazyCaptionDouble ? "is-double" : ""}`}>{crazyCaption}</div>
                 )}
 
+                <div className="wcrazy-pick">
+                  <span className="wcrazy-pick__label">
+                    {inCrazyPickPhase
+                      ? `Choose Your Arrow Color (${crazyPickSecondsLeft}s):`
+                      : `Selected Arrow: ${chosenArrow.toUpperCase()}`}
+                  </span>
+                  <div className="wcrazy-pick__btns" role="group" aria-label="Choose Crazy Time arrow color">
+                    {ARROWS.map((a) => (
+                      <button
+                        key={a.color}
+                        type="button"
+                        disabled={!inCrazyPickPhase}
+                        onClick={() => selectArrowWhenHit(a.color)}
+                        className={`wcrazy-pick__btn wcrazy-pick__btn--${a.color} ${
+                          chosenArrow === a.color ? "is-selected" : ""
+                        }`}
+                      >
+                        <ArrowPointer color={a.color} />
+                        <span>{a.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="wcrazy__arrows">
                   {ARROWS.map((a) => {
                     const info = crazyBonus.arrows[a.color];
                     const landed = crazyPlan ? crazyPlan.paths[a.color].slice(0, crazyDone) : [];
                     const lastText = info.steps[landed.length - 1];
-                    const isPicked = hasCrazyPlayer && chosenArrow === a.color;
+                    const isPicked = chosenArrow === a.color;
                     const isTop = bonusDone && info.finalMult === highestCrazyMult;
 
                     // real values from the result, no fake counting
@@ -1285,16 +1171,16 @@ export default function WheelPage({
                       <div
                         key={a.color}
                         onClick={() => selectArrowWhenHit(a.color)}
-                        style={{ cursor: canPickArrow ? "pointer" : "default" }}
+                        style={{ cursor: inCrazyPickPhase ? "pointer" : "default" }}
                         className={`wcrazy__card wcrazy__card--${a.color} ${isPicked ? "is-chosen" : ""} ${
                           isTop ? "is-top" : ""
                         }`}
                       >
                         <div className="wcrazy__card-head">
                           <ArrowPointer color={a.color} />
-                          <span className={`wcrazy__name wcrazy__name--${a.color}`}>{a.label}</span>
-                          {isPicked && <span className="wcrazy__picked-tag">PICK</span>}
-                          {isTop && <span className="wcrazy__top-tag">TOP</span>}
+                          <span>{a.label}</span>
+                          {isPicked && <span className="wcrazy__picked-tag">YOUR PICK</span>}
+                          {isTop && <span className="wcrazy__top-tag">HISTORY TOP</span>}
                         </div>
 
                         <div className="wcrazy__card-mult">{displayMult}</div>
@@ -1303,9 +1189,7 @@ export default function WheelPage({
                           {bonusDone
                             ? info.steps.join(" → ")
                             : inCrazyPickPhase
-                              ? hasCrazyPlayer
-                                ? arrowLocked ? "Picked" : "Tap to pick"
-                                : "Waiting…"
+                              ? "Click to pick this arrow before spin!"
                               : landed.length
                                 ? info.steps.slice(0, landed.length).join(" → ")
                                 : "Spinning…"}
@@ -1318,66 +1202,29 @@ export default function WheelPage({
                 <div className="wcrazy__summary">
                   {hasCrazyBet ? (
                     <>
-                      Your <b className={`wcrazy__name wcrazy__name--${chosenArrow}`}>{chosenArrow.toUpperCase()}</b>:{" "}
-                      <b>{bonusDone ? `${chosenCrazyMult}x` : "…"}</b> · Highest:{" "}
+                      Your <b>{chosenArrow.toUpperCase()}</b> arrow:{" "}
+                      <b>{bonusDone ? `${chosenCrazyMult}x` : "…"}</b> · History records highest:{" "}
                       <b>{bonusDone ? `${highestCrazyMult}x` : "…"}</b>
                     </>
                   ) : (
                     <>
-                      Highest:{" "}
+                      Highest arrow (recorded in history):{" "}
                       <b>{bonusDone ? `${highestCrazyMult}x` : "…"}</b>
                     </>
                   )}
                 </div>
               </div>
-            ) : result === "cashhunt" ? (
-              <div className="whunt">
-                <div className="wbonus__title">
-                  MYSTERY BOX
-                  {resultBoost > 1 ? ` · BOOST ${resultBoost}x` : ""}
-                </div>
-
-                <div className="whunt__caption">{huntCaption}</div>
-
-                <div className="whunt__grid">
-                  {Array.from({ length: 9 }, (_, i) => {
-                    const box = i + 1;
-                    const opened = huntOpened(box);
-                    const val = huntBoxes?.[i];
-                    const isMine = myBox === box;
-                    const isTop = huntAllOpen && val != null && val === huntTop;
-                    const clickable = inHuntPick && hasHuntBet;
-                    return (
-                      <button
-                        key={box}
-                        type="button"
-                        disabled={!clickable}
-                        onClick={() => pickBox(box)}
-                        className={`whunt__box ${opened && val != null ? `is-open whunt__box--t${huntTier(val)}` : ""} ${
-                          isMine ? "is-mine" : ""
-                        } ${isTop ? "is-top" : ""} ${clickable ? "is-clickable" : ""} ${
-                          huntAllOpen && !isMine ? "is-dim" : ""
-                        }`}
-                      >
-                        <span className="whunt__num">{box}</span>
-                        <span className="whunt__val">{opened && val != null ? `${val}x` : "?"}</span>
-                        {isMine && <span className="whunt__tag">{opened ? "YOU" : "PICK"}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             ) : (
               <>
                 <div className="wbonus__title">
-                  COINFLIP BONUS · Heads {3 * resultBoost}x–{10 * resultBoost}x · Tails {11 * resultBoost}x–{100 * resultBoost}x
+                  COINFLIP BONUS · Heads {7 * resultBoost}x · Tails {25 * resultBoost}x
                 </div>
 
                 <div
                   ref={coinRef}
                   className="wbonus__coin"
                   style={{
-                    transform: `rotateY(${(state?.mult ?? 0) >= 11 ? 180 : 0}deg)`,
+                    transform: `rotateY(${state?.mult === 25 ? 180 : 0}deg)`,
                   }}
                 >
                   <img src={img("heads.webp")} alt="Heads" className="wbonus__face" />
@@ -1470,8 +1317,6 @@ export default function WheelPage({
               <div
                 key={t}
                 className={`wbet wbet--${t} ${isBoosted ? `wbet--boost-${boostMult}` : ""} ${
-                  state?.best_target === t ? "wbet--burn" : ""
-                } ${
                   win ? "is-win" : ""
                 } ${spun && !win ? "is-dim" : ""}`}
               >
