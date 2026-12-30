@@ -88,8 +88,8 @@ function CrashTab({ onError }: { onError: (m: string) => void }) {
     for (const raw of slots) {
       if (raw.trim() === "") continue; // empty slots are skipped
       const n = Number(raw);
-      if (!Number.isFinite(n) || n < 1 || n > 15000) {
-        onError("Each crash point must be between 1.00 and 15000.");
+      if (!Number.isFinite(n) || n < 1 || n > 99999.99) {
+        onError("Each crash point must be between 1.00 and 99999.99.");
         return;
       }
       points.push(Math.round(n * 100) / 100);
@@ -113,7 +113,7 @@ function CrashTab({ onError }: { onError: (m: string) => void }) {
               className="input"
               type="number"
               min={1}
-              max={15000}
+              max={99999.99}
               step="0.01"
               placeholder="Random"
               value={v}
