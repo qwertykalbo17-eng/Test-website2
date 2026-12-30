@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Match } from "../types";
 import { formatValue, img, otherSide } from "../utils";
+import CoinFlip from "./CoinFlip";
 import Modal from "./Modal";
 import { Avatar, BetColumn } from "./parts";
 
@@ -11,8 +12,7 @@ interface Props {
   onFinish: () => void;
 }
 
-const HEADS_VIDEO = "/XRecorder_20251107_052.mp4";
-const TAILS_VIDEO = "/XRecorder_20251107_062.mp4";
+const FLIP_MS = 2700; // length of the coin flip animation
 const MAX_FLIP_MS = 8000;
 
 export default function BattleModal({ match, userId, onFinish }: Props) {
@@ -25,7 +25,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
     setDone(true);
   }
 
-  // Guarantee the flip ends even if the video fails to load or play.
+  // Guarantee the flip ends even if the animation is interrupted.
   useEffect(() => {
     const timer = setTimeout(finishFlip, MAX_FLIP_MS);
     return () => clearTimeout(timer);
@@ -53,29 +53,12 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
           </div>
 
           <div className="stage">
+            <CoinFlip result={flip} size={170} durationMs={FLIP_MS} instant={done} onDone={finishFlip} />
             {!done ? (
-              <>
-                <p className="stage__text">Flipping…</p>
-                <video
-                  className="stage__video"
-                  src={flip === "Heads" ? HEADS_VIDEO : TAILS_VIDEO}
-                  autoPlay
-                  muted
-                  playsInline
-                  onEnded={finishFlip}
-                  onError={() => setTimeout(finishFlip, 1500)}
-                />
-              </>
+              <p className="stage__text">Flipping…</p>
             ) : (
               <>
-                <img
-                  className="stage__result"
-                  src={img(flip === "Heads" ? "heads.webp" : "tails.webp")}
-                  alt={flip}
-                />
-                <p className={`stage__text stage__text--big ${won ? "text-win" : "text-danger"}`}>
-                  {flip} — {won ? "You won!" : "You lost"}
-                </p>
+                <p className="stage__text stage__text--big">{flip}</p>
                 {won && match.tax_total > 0 && (
                   <p className="muted" style={{ textAlign: "center", margin: 0 }}>
                     House tax: 💎 {formatValue(match.tax_total)} (
