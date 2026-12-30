@@ -44,8 +44,6 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goesToFlip, match.id]);
 
-  const winnerName = finished ? (match.winner === "creator" ? match.creator_name : (match.joiner_name ?? "Bot")) : null;
-
   return (
     <Modal open onClose={onClose} title="Match info" wide>
       <div className="battle matchview">
@@ -77,9 +75,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
                   alt={match.flip ?? ""}
                   style={{ width: 96, height: 96, objectFit: "contain" }}
                 />
-                <p className="stage__text">
-                  {goesToFlip ? "Starting the flip…" : `${match.flip} — ${winnerName} won`}
-                </p>
+                {goesToFlip && <p className="stage__text">Starting the flip…</p>}
               </>
             )}
             {match.status === "cancelled" && <p className="stage__text">This match was cancelled.</p>}
@@ -94,13 +90,6 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
             />
             <div className={`fighter__name ${isOpen ? "muted" : ""}`}>{joinerName}</div>
           </div>
-        </div>
-
-        <div className="battle__hash"># {match.id}</div>
-
-        <div className="battle__cols">
-          <BetColumn title={`${match.creator_name}'s bet`} items={match.creator_items} />
-          <BetColumn title={isOpen ? "Waiting for a player" : `${joinerName}'s bet`} items={match.joiner_items ?? []} />
         </div>
 
         <div className="battle__footer">
@@ -125,6 +114,14 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
             </button>
           )}
         </div>
+
+        <div className="battle__hash"># {match.id}</div>
+
+        <div className="battle__cols">
+          <BetColumn title={`${match.creator_name}'s bet`} items={match.creator_items} />
+          <BetColumn title={isOpen ? "Waiting for a player" : `${joinerName}'s bet`} items={match.joiner_items ?? []} />
+        </div>
+
       </div>
     </Modal>
   );

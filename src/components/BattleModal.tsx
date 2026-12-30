@@ -58,7 +58,6 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
               <p className="stage__text">Flipping…</p>
             ) : (
               <>
-                <p className="stage__text stage__text--big">{flip}</p>
                 {won && match.tax_total > 0 && (
                   <p className="muted" style={{ textAlign: "center", margin: 0 }}>
                     House tax: 💎 {formatValue(match.tax_total)} (
