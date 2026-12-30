@@ -47,6 +47,29 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
   return (
     <Modal open onClose={onClose} title="Match info" wide>
       <div className="battle matchview">
+        <div className="matchview__actions" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, margin: "-4px 0 6px" }}>
+          {isOpen && iAmCreator && (
+            <>
+              <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => onCallBot(match)}>
+                Call Bot
+              </button>
+              <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => onCancel(match)}>
+                Cancel
+              </button>
+            </>
+          )}
+          {isOpen && !iAmCreator && (
+            <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => onJoin(match)}>
+              Join
+            </button>
+          )}
+          {!isOpen && !goesToFlip && (
+            <button className="btn btn--primary btn--sm" onClick={onClose}>
+              Close
+            </button>
+          )}
+        </div>
+
         <div className="battle__top">
           <div className="fighter">
             <Avatar name={match.creator_name} state={finished ? (match.winner === "creator" ? "winner" : "loser") : undefined} />
@@ -90,29 +113,6 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
             />
             <div className={`fighter__name ${isOpen ? "muted" : ""}`}>{joinerName}</div>
           </div>
-        </div>
-
-        <div className="battle__footer">
-          {isOpen && iAmCreator && (
-            <>
-              <button className="btn btn--primary" disabled={busy} onClick={() => onCallBot(match)}>
-                Call Bot
-              </button>
-              <button className="btn btn--ghost" disabled={busy} onClick={() => onCancel(match)}>
-                Cancel
-              </button>
-            </>
-          )}
-          {isOpen && !iAmCreator && (
-            <button className="btn btn--primary" disabled={busy} onClick={() => onJoin(match)}>
-              Join
-            </button>
-          )}
-          {!isOpen && !goesToFlip && (
-            <button className="btn btn--primary" onClick={onClose}>
-              Close
-            </button>
-          )}
         </div>
 
         <div className="battle__hash"># {match.id}</div>

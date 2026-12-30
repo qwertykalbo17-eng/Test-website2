@@ -17,12 +17,10 @@ import { CoinContext, CoinIcon } from "./coin";
 import AdminPage from "./components/AdminPage";
 import AuthModal from "./components/AuthModal";
 import BattleModal from "./components/BattleModal";
-import ChristmasDecor from "./components/ChristmasDecor";
 import CaseBattlePage from "./components/CaseBattlePage";
 import Rain from "./components/Rain";
 import { MaintenanceAdmin, MaintenanceNotice, useMaintenance } from "./components/Maintenance";
 import CrashPage from "./components/CrashPage";
-import HalloweenDecor from "./components/HalloweenDecor";
 import HistoryModal from "./components/HistoryModal";
 import InventoryModal from "./components/InventoryModal";
 import InventoryViewModal from "./components/InventoryViewModal";
@@ -412,9 +410,7 @@ export default function App() {
 
   return (
     <CoinContext.Provider value={COIN_NODE}>
-      {ACTIVE_THEME === "halloween" && <HalloweenDecor />}
 
-      {ACTIVE_THEME === "christmas" && <ChristmasDecor />}
 
       <Navbar
         rain={<Rain loggedIn={!!user} onLogin={() => setAuthOpen(true)} onPaid={refreshProfile} onError={showToast} />}
