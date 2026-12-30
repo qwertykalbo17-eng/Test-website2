@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CoinIcon } from "../coin";
+import { CoinIcon, GemIcon } from "../coin";
 import { formatValue } from "../utils";
 import GamesMenu from "./GamesMenu";
 
@@ -64,6 +64,7 @@ interface Props {
 /** The games are not listed here: they live in the Games menu (GamesMenu.tsx). */
 const LINKS: { page: Page; icon: string; label: string; short: string }[] = [
   { page: "market", icon: "market", label: "Marketplace", short: "Market" },
+  { page: "leaderboard", icon: "ranks", label: "Leaderboard", short: "Ranks" },
 ];
 
 export default function Navbar({
@@ -145,7 +146,7 @@ export default function Navbar({
                     title="View inventory"
                   >
                     <span className="profit-chip__label">Inventory</span>
-                    <span>💎 {formatValue(inventoryValue)}</span>
+                    <span><GemIcon /> {formatValue(inventoryValue)}</span>
                   </button>
                 )}
                 <span className="navbar__name">{username}</span>

@@ -1,3 +1,4 @@
+import { GemIcon } from "../coin";
 import { useEffect, useState } from "react";
 import type { Match } from "../types";
 import { betRange, formatValue, img, otherSide } from "../utils";
@@ -68,7 +69,7 @@ export default function MatchList({ open, recent, userId, busy, onJoin, onCallBo
                       key={i}
                       src={img(item.image)}
                       alt={item.name}
-                      title={`${item.name} - 💎 ${formatValue(item.value)}`}
+                      title={`${item.name} - ${formatValue(item.value)}`}
                     />
                   ))}
 
@@ -76,7 +77,7 @@ export default function MatchList({ open, recent, userId, busy, onJoin, onCallBo
                 </div>
 
                 <div className="match__value">
-                  <div className="match__total">💎 {formatValue(m.creator_total)}</div>
+                  <div className="match__total"><GemIcon /> {formatValue(m.creator_total)}</div>
                   <div className="muted">
                     {formatValue(min)} – {formatValue(max)}
                   </div>
@@ -125,12 +126,12 @@ export default function MatchList({ open, recent, userId, busy, onJoin, onCallBo
                 </div>
                 <div className="match__items">
                   {shown.map((item, i) => (
-                    <img key={i} src={img(item.image)} alt={item.name} title={`${item.name} - 💎 ${formatValue(item.value)}`} />
+                    <img key={i} src={img(item.image)} alt={item.name} title={`${item.name} - ${formatValue(item.value)}`} />
                   ))}
                   {extra > 0 && <div className="match__extra">+{extra}</div>}
                 </div>
                 <div className="match__value">
-                  <div className="match__total">💎 {formatValue(m.creator_total + (m.joiner_total ?? 0))}</div>
+                  <div className="match__total"><GemIcon /> {formatValue(m.creator_total + (m.joiner_total ?? 0))}</div>
                 </div>
                 <div className="match__action">
                   <img className="coin" src={img(m.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")} alt={m.flip ?? ""} title={m.flip ?? ""} />

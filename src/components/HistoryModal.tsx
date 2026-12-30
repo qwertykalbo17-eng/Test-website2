@@ -1,3 +1,4 @@
+import { GemIcon } from "../coin";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import type { Match } from "../types";
@@ -84,7 +85,7 @@ export default function HistoryModal({ open, userId, onClose }: Props) {
                 />
 
                 <div className="hist__value">
-                  <div className="hist__total">💎 {formatValue(m.creator_total + (m.joiner_total ?? 0))}</div>
+                  <div className="hist__total"><GemIcon /> {formatValue(m.creator_total + (m.joiner_total ?? 0))}</div>
                   <div className="muted">
                     {formatValue(min)} – {formatValue(max)}
                   </div>
@@ -120,7 +121,7 @@ function Details({ match, userId, onBack }: { match: Match; userId: string; onBa
       </p>
       {match.tax_total > 0 && (
         <p className="muted" style={{ textAlign: "center", marginTop: 0 }}>
-          House tax: 💎 {formatValue(match.tax_total)} (
+          House tax: <GemIcon /> {formatValue(match.tax_total)} (
           {match.tax_items.map((t) => t.name).join(", ")})
         </p>
       )}

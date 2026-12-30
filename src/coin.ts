@@ -36,3 +36,24 @@ export const CoinContext = createContext<ReactNode>(createElement(CoinIcon));
 export function useCoin(): ReactNode {
   return useContext(CoinContext);
 }
+
+/** The item-value icon (replaces the diamond emoji): a line gem in the site colour, like the coin. */
+export function GemIcon({ size = "1.05em" }: { size?: string | number }) {
+  return createElement(
+    "svg",
+    {
+      viewBox: "0 0 24 24",
+      width: size,
+      height: size,
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.8,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true,
+      style: { display: "inline-block", flex: "none", verticalAlign: "-0.18em", color: "var(--accent, #00f5b4)" },
+    },
+    createElement("path", { d: "M6.5 4h11l4 5.2L12 20.5 2.5 9.2z" }),
+    createElement("path", { d: "M2.5 9.2h19M9.2 4 7.6 9.2 12 20.5M14.8 4l1.6 5.2L12 20.5" })
+  );
+}

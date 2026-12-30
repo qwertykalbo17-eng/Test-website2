@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { adminCrashGetQueue, adminCrashSetQueue, adminGiveCoins, adminListPlayers, adminSetStock, adminWheelGetNext, adminWheelGetOdds, adminWheelSetNext, adminWheelSetOdds } from "../api";
 import type { WheelNext, WheelOdds } from "../api";
 import CashHuntAdmin from "./CashHuntAdmin";
-import { useCoin } from "../coin";
+import { useCoin, GemIcon } from "../coin";
 import type { AdminPlayer, Item, WheelTarget } from "../types";
 import { formatValue, img } from "../utils";
 
@@ -207,7 +207,7 @@ function PlayersTab({ onError }: { onError: (m: string) => void }) {
                 {p.username} {p.is_admin && <span className="tag">Admin</span>}
               </b>
               <div className="muted">
-                Profit 💎 {p.profit < 0 ? "-" : ""}
+                Profit <GemIcon /> {p.profit < 0 ? "-" : ""}
                 {formatValue(Math.abs(p.profit))}
               </div>
             </div>
@@ -292,7 +292,7 @@ function StockTab({ catalog, onChanged, onError }: { catalog: Item[]; onChanged:
                   <img src={img(item.image)} alt="" decoding="async" />
                   <div>
                     <b>{item.name}</b>
-                    <div className="muted">💎 {formatValue(item.value)}</div>
+                    <div className="muted"><GemIcon /> {formatValue(item.value)}</div>
                   </div>
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useCoin } from "../coin";
+import { useCoin, GemIcon } from "../coin";
 import type { InvItem, Item } from "../types";
 import { buyCoins, COINS_PER_1000, formatValue, img, sellCoins, sumValue } from "../utils";
 import "./market.css";
@@ -120,7 +120,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
       <div className="hero">
         <div>
           <h1>Marketplace</h1>
-          <p className="muted">Buy items with coins, or sell yours for coins. Every 💎 1,000 of value = {coin} {COINS_PER_1000}.</p>
+          <p className="muted">Buy items with coins, or sell yours for coins. Every <GemIcon /> 1,000 of value = {coin} {COINS_PER_1000}.</p>
         </div>
         {loggedIn && (
           <div className="market-balance market-balance--inline">
@@ -178,7 +178,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
                     <div className="card__name" title={item.name}>
                       {item.name}
                     </div>
-                    <div className="card__value">💎 {formatValue(item.value)}</div>
+                    <div className="card__value"><GemIcon /> {formatValue(item.value)}</div>
                     <div className="card__price">
                       {coin} {formatValue(buyCoins(item.value))}
                     </div>
@@ -258,7 +258,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
                   <div className="card__name" title={item.name}>
                     {item.name}
                   </div>
-                  <div className="card__value">💎 {formatValue(item.value)}</div>
+                  <div className="card__value"><GemIcon /> {formatValue(item.value)}</div>
                   <div className="card__price">
                     {coin} {formatValue(sellCoins(item.value))}
                   </div>
@@ -269,7 +269,7 @@ export default function MarketPage({ catalog, inventory, coins, loggedIn, busy, 
             <div className="modal__footer market-footer">
               <div className="modal__summary">
                 <span className="muted">
-                  {chosen.length} selected · 💎 {formatValue(sumValue(chosen))}
+                  {chosen.length} selected · <GemIcon /> {formatValue(sumValue(chosen))}
                 </span>
                 <b className="text-accent">
                   + {coin} {formatValue(sellCoins(sumValue(chosen)))}

@@ -1,3 +1,4 @@
+import { GemIcon } from "../coin";
 import { useEffect, useRef, useState } from "react";
 import type { Match } from "../types";
 import { formatValue, img, otherSide } from "../utils";
@@ -60,7 +61,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
               <>
                 {won && match.tax_total > 0 && (
                   <p className="muted" style={{ textAlign: "center", margin: 0 }}>
-                    House tax: 💎 {formatValue(match.tax_total)} (
+                    House tax: <GemIcon /> {formatValue(match.tax_total)} (
                     {match.tax_items.map((t) => t.name).join(", ")})
                   </p>
                 )}

@@ -1,4 +1,4 @@
-import { useCoin } from "../coin";
+import { useCoin, GemIcon } from "../coin";
 import { formatValue, valueToCoins } from "../utils";
 import { NavIcon, type Page } from "./Navbar";
 import "./home.css";
@@ -80,7 +80,7 @@ export default function HomePage({ username, coins, inventoryValue, profit, tota
             </div>
             <div className="home-stat">
               <span>Inventory</span>
-              <b>💎 {formatValue(inventoryValue)}</b>
+              <b><GemIcon /> {formatValue(inventoryValue)}</b>
             </div>
             <div className="home-stat">
               <span>Profit</span>

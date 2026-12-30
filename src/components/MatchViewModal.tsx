@@ -1,3 +1,4 @@
+import { GemIcon } from "../coin";
 import { useEffect, useRef } from "react";
 import type { Match } from "../types";
 import { betRange, formatValue, img, otherSide } from "../utils";
@@ -45,9 +46,13 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
   }, [goesToFlip, match.id]);
 
   return (
-    <Modal open onClose={onClose} title="Match info" wide>
-      <div className="battle matchview">
-        <div className="matchview__actions" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, margin: "-4px 0 6px" }}>
+    <Modal
+      open
+      onClose={onClose}
+      title="Match info"
+      wide
+      actions={
+        <>
           {isOpen && iAmCreator && (
             <>
               <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => onCallBot(match)}>
@@ -68,8 +73,11 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
               Close
             </button>
           )}
-        </div>
 
+        </>
+      }
+    >
+      <div className="battle matchview">
         <div className="battle__top">
           <div className="fighter">
             <Avatar name={match.creator_name} state={finished ? (match.winner === "creator" ? "winner" : "loser") : undefined} />
@@ -86,7 +94,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
               <>
                 <p className="stage__text">Waiting for a player…</p>
                 <p className="muted" style={{ textAlign: "center", margin: 0 }}>
-                  Bets between 💎 {formatValue(min)} and 💎 {formatValue(max)} can join
+                  Bets between <GemIcon /> {formatValue(min)} and <GemIcon /> {formatValue(max)} can join
                 </p>
               </>
             )}
