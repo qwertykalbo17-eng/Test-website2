@@ -75,6 +75,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
                   className="stage__result"
                   src={img(match.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
                   alt={match.flip ?? ""}
+                  style={{ width: 96, height: 96, objectFit: "contain" }}
                 />
                 <p className="stage__text">
                   {goesToFlip ? "Starting the flip…" : `${match.flip} — ${winnerName} won`}

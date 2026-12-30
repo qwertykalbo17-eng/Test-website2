@@ -53,7 +53,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
           </div>
 
           <div className="stage">
-            <CoinFlip result={flip} size={170} durationMs={FLIP_MS} instant={done} onDone={finishFlip} />
+            <CoinFlip result={flip} size={130} durationMs={FLIP_MS} instant={done} onDone={finishFlip} />
             {!done ? (
               <p className="stage__text">Flipping…</p>
             ) : (

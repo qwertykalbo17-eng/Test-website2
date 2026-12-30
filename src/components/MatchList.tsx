@@ -6,8 +6,8 @@ import { Avatar } from "./parts";
 interface Props {
   open: Match[];
   recent: Match[];
-  /** Heads / Tails results among the last 100 flips. */
-  counts: { heads: number; tails: number };
+  /** no longer shown (the recent results row was removed); still passed by the page */
+  counts?: { heads: number; tails: number };
   userId: string;
   busy: boolean;
   onJoin: (match: Match) => void;
@@ -18,7 +18,7 @@ interface Props {
 const DONE_VISIBLE_MS = 2 * 60 * 1000;
 const MAX_DONE = 15;
 
-export default function MatchList({ open, recent, counts, userId, busy, onJoin, onCallBot, onView }: Props) {
+export default function MatchList({ open, recent, userId, busy, onJoin, onCallBot, onView }: Props) {
   const MAX_VISIBLE_ITEMS = 3;
 
   // Finished matches stay in the list for 2 minutes (max 15, newest first).
@@ -33,35 +33,6 @@ export default function MatchList({ open, recent, counts, userId, busy, onJoin, 
 
   return (
     <>
-      <section className="panel">
-        <div className="panel__head">
-          <h2>Recent results</h2>
-        </div>
-        <div className="recent">
-          {recent.length === 0 && <span className="muted">No flips yet.</span>}
-          {recent.map((m) => (
-            <img
-              key={m.id}
-              src={img(m.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
-              alt={m.flip ?? ""}
-              title={`${m.flip} — ${m.winner === "creator" ? m.creator_name : (m.joiner_name ?? "Bot")} won`}
-            />
-          ))}
-        </div>
-        {/* phones: a short Heads / Tails counter instead of the row of coins */}
-        <div className="recent-summary" aria-label="Last 100 flips">
-          <span className="recent-summary__item is-heads">
-            <img src={img("xmas2026heads.png")} alt="Heads" />
-            <b>{counts.heads}</b>
-          </span>
-
-          <span className="recent-summary__item is-tails">
-            <img src={img("xmas2026tails.png")} alt="Tails" />
-            <b>{counts.tails}</b>
-          </span>
-        </div>
-      </section>
-
       <section className="panel">
         <div className="panel__head">
           <h2>Open matches</h2>
