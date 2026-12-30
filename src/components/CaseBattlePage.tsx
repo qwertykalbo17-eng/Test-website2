@@ -1,4 +1,4 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useCoin } from "../coin";
 import {
   DEFAULT_ITEM_COLOR,
@@ -13,7 +13,6 @@ import {
   type CbCase,
   type CbLobby,
   type CbMode,
-  type CbItem,
   type CbVariant,
 } from "../caseBattleApi";
 import { formatValue } from "../utils";
@@ -274,13 +273,12 @@ function Chips({ battle }: { battle: CbBattle }) {
 
 /** The 3 most expensive boxes of a battle, then "+N" for the rest. */
 function CaseThumbs({ battle }: { battle: CbBattle }) {
-  const { show } = useContext(CaseInfoCtx);
   const top = [...battle.cases].sort((a, b) => b.price - a.price).slice(0, 3);
   const extra = battle.cases.length - top.length;
   return (
     <div className="cb-boxes">
       {top.map((c) => (
-        <span className="cb-box" key={c.round} title={c.name} {...infoHandlers(show, c.case_id)}>
+        <span className="cb-box" key={c.round} title={c.name}>
           <Pic src={c.image} />
         </span>
       ))}
@@ -332,7 +330,6 @@ function Room({
   const startedRef = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const statusRef = useRef<string>("waiting");
-  const { show: showInfo } = useContext(CaseInfoCtx);
   const coinsCb = useRef(onCoinsChanged);
   coinsCb.current = onCoinsChanged;
 
@@ -495,7 +492,6 @@ function Room({
           return (
             <span
               key={i}
-              {...infoHandlers(showInfo, c.case_id)}
               className={`cb-round ${done && step === i ? "is-now" : ""} ${done && landed > i ? "is-done" : ""}`}
               title={c.name}
             >
@@ -690,7 +686,6 @@ function CreatePanel({
   onClose: () => void;
 }) {
   const coin = useCoin();
-  const { show } = useContext(CaseInfoCtx);
   const [mode, setMode] = useState<CbMode>("1v1");
   const [variant, setVariant] = useState<CbVariant>("normal");
   const [picked, setPicked] = useState<number[]>([]);
@@ -765,23 +760,6 @@ function CreatePanel({
                   key={c.id}
                   className="cb-case"
                   onClick={() => add(c.id)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    show(c.id);
-                  }}
-                  onDoubleClick={() => {
-                    // the two taps also added the case twice: take those back, then show what is inside
-                    setPicked((p) => {
-                      const out = [...p];
-                      for (let n = 0; n < 2; n++) {
-                        const at = out.lastIndexOf(c.id);
-                        if (at >= 0) out.splice(at, 1);
-                      }
-                      return out;
-                    });
-                    show(c.id);
-                  }}
-                  title="Click to add · right click or double tap to see what is inside"
                 >
                   <Pic src={c.image} />
                   <b>{c.name}</b>
@@ -885,66 +863,6 @@ function BattleCard({
   );
 }
 
-/* ---------- case contents popup (right click on a PC, double tap on a phone) ---------- */
-
-const CaseInfoCtx = createContext<{ show: (caseId: number | null | undefined) => void }>({ show: () => {} });
-
-/** right click on a PC, double tap on a phone: spread on anything that stands for a case */
-function infoHandlers(show: (id: number | null | undefined) => void, caseId: number | null | undefined) {
-  return {
-    onContextMenu: (e: React.MouseEvent) => {
-      e.preventDefault();
-      show(caseId);
-    },
-    onDoubleClick: () => show(caseId),
-  };
-}
-
-function CaseInfoModal({ c, onClose }: { c: CbCase; onClose: () => void }) {
-  const coin = useCoin();
-  const total = c.items.reduce((s, i) => s + (i.chance > 0 ? i.chance : 0), 0);
-  const rows: CbItem[] = [...c.items].sort((a, b) => b.chance - a.chance);
-  return (
-    <div className="cb-overlay cb-overlay--top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="cb-info panel">
-        <div className="cb-info__head">
-          <span className="cb-info__pic">
-            <Pic src={c.image} />
-          </span>
-          <div>
-            <h3>{c.name}</h3>
-            <span className="muted">
-              {coin} {formatValue(c.price)} · {rows.length} reward{rows.length === 1 ? "" : "s"}
-            </span>
-          </div>
-          <button className="btn btn--ghost btn--sm" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        <div className="cb-info__list">
-          {rows.map((it, i) => {
-            const pct = total > 0 ? (it.chance / total) * 100 : 0;
-            return (
-              <div className="cb-info__row" key={it.id ?? i} style={{ borderLeftColor: it.color || DEFAULT_ITEM_COLOR }}>
-                <span className="cb-info__img">
-                  <Pic src={it.image} />
-                </span>
-                <b>{it.name}</b>
-                <span className="cb-info__val">
-                  {coin} {formatValue(it.value)}
-                </span>
-                <span className="cb-info__pct">{pct >= 10 ? pct.toFixed(1) : pct >= 1 ? pct.toFixed(2) : pct.toFixed(3)}%</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="muted cb-info__hint">Right click (or double tap on a phone) any case to see this.</p>
-      </div>
-    </div>
-  );
-}
-
-
 /* ---------- the page ---------- */
 
 export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLogin, onCoinsChanged, onHideCoins, onError }: Props) {
@@ -953,9 +871,6 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const { cases, loaded, reload } = useCases();
-  const [infoId, setInfoId] = useState<number | null>(null);
-  const infoCase = infoId == null ? null : cases.find((c) => c.id === infoId) ?? null;
-  const infoCtx = useMemo(() => ({ show: (id: number | null | undefined) => id != null && setInfoId(id) }), []);
   const [fast, setFast] = useState(() => {
     try {
       return localStorage.getItem("cb_fast") === "1";
@@ -1024,7 +939,6 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
 
   if (roomId != null) {
     return (
-      <CaseInfoCtx.Provider value={infoCtx}>
       <Room
         battleId={roomId}
         userId={userId}
@@ -1039,13 +953,10 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
         onHideCoins={onHideCoins}
         onError={onError}
       />
-      {infoCase && <CaseInfoModal c={infoCase} onClose={() => setInfoId(null)} />}
-      </CaseInfoCtx.Provider>
     );
   }
 
   return (
-    <CaseInfoCtx.Provider value={infoCtx}>
     <div className="cb-page">
       <div className="hero">
         <div>
@@ -1095,8 +1006,6 @@ export default function CaseBattlePage({ loggedIn, userId, coins, isAdmin, onLog
       {creating && (
         <CreatePanel cases={cases} coins={coins} busy={busy} onCreate={create} onClose={() => setCreating(false)} />
       )}
-      {infoCase && <CaseInfoModal c={infoCase} onClose={() => setInfoId(null)} />}
     </div>
-    </CaseInfoCtx.Provider>
   );
 }

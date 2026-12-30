@@ -40,7 +40,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
   const won = iAmCreator ? match.winner === "creator" : match.winner === "joiner";
 
   return (
-    <Modal open onClose={onFinish} locked={!done} wide>
+    <Modal open onClose={onFinish} wide>
       <div className="battle matchview">
         <div className="battle__top">
           <div className="fighter">
@@ -87,13 +87,6 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
           <BetColumn title={`${joinerName}'s bet`} items={match.joiner_items ?? []} />
         </div>
 
-        {done && (
-          <div className="battle__footer">
-            <button className="btn btn--primary" onClick={onFinish}>
-              Continue
-            </button>
-          </div>
-        )}
       </div>
     </Modal>
   );
