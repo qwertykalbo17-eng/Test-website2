@@ -453,7 +453,7 @@ function Icon({ kind }: { kind: WheelTarget }) {
     );
   }
 
-  return <img className="wicon wicon--img" src={img("heads.webp")} alt="" />;
+  return <img className="wicon wicon--img" src={img("xmas2026heads.png")} alt="" />;
 }
 
 function ArrowPointer({ color }: { color: CrazyArrowColor }) {
@@ -1363,9 +1363,9 @@ export default function WheelPage({
                     transform: `rotateY(${(state?.mult ?? 0) >= 11 ? 180 : 0}deg)`,
                   }}
                 >
-                  <img src={img("heads.webp")} alt="Heads" className="wbonus__face" />
+                  <img src={img("xmas2026heads.png")} alt="Heads" className="wbonus__face" />
                   <img
-                    src={img("tails.webp")}
+                    src={img("xmas2026tails.png")}
                     alt="Tails"
                     className="wbonus__face wbonus__face--back"
                   />

@@ -64,8 +64,8 @@ export default function CoinFlip({ result, durationMs = 2700, size = 220, instan
   return (
     <div style={{ width: size, height: size, margin: "0 auto" }}>
       <div ref={ref} style={{ position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d", willChange: "transform" }}>
-        <img src={img("heads.webp")} alt="Heads" draggable={false} style={face} />
-        <img src={img("tails.webp")} alt="Tails" draggable={false} style={{ ...face, transform: "rotateY(180deg)" }} />
+        <img src={img("xmas2026heads.png")} alt="Heads" draggable={false} style={face} />
+        <img src={img("xmas2026tails.png")} alt="Tails" draggable={false} style={{ ...face, transform: "rotateY(180deg)" }} />
       </div>
     </div>
   );

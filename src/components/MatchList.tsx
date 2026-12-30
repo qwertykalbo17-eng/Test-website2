@@ -42,7 +42,7 @@ export default function MatchList({ open, recent, counts, userId, busy, onJoin, 
           {recent.map((m) => (
             <img
               key={m.id}
-              src={img(m.flip === "Heads" ? "heads.webp" : "tails.webp")}
+              src={img(m.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
               alt={m.flip ?? ""}
               title={`${m.flip} — ${m.winner === "creator" ? m.creator_name : (m.joiner_name ?? "Bot")} won`}
             />
@@ -51,12 +51,12 @@ export default function MatchList({ open, recent, counts, userId, busy, onJoin, 
         {/* phones: a short Heads / Tails counter instead of the row of coins */}
         <div className="recent-summary" aria-label="Last 100 flips">
           <span className="recent-summary__item is-heads">
-            <img src={img("heads.webp")} alt="Heads" />
+            <img src={img("xmas2026heads.png")} alt="Heads" />
             <b>{counts.heads}</b>
           </span>
 
           <span className="recent-summary__item is-tails">
-            <img src={img("tails.webp")} alt="Tails" />
+            <img src={img("xmas2026tails.png")} alt="Tails" />
             <b>{counts.tails}</b>
           </span>
         </div>
@@ -114,7 +114,7 @@ export default function MatchList({ open, recent, counts, userId, busy, onJoin, 
                 <div className="match__action">
                   <img
                     className="coin"
-                    src={img(m.creator_side === "Heads" ? "heads.webp" : "tails.webp")}
+                    src={img(m.creator_side === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
                     alt={m.creator_side}
                     title={
                       mine
@@ -162,7 +162,7 @@ export default function MatchList({ open, recent, counts, userId, busy, onJoin, 
                   <div className="match__total">💎 {formatValue(m.creator_total + (m.joiner_total ?? 0))}</div>
                 </div>
                 <div className="match__action">
-                  <img className="coin" src={img(m.flip === "Heads" ? "heads.webp" : "tails.webp")} alt={m.flip ?? ""} title={m.flip ?? ""} />
+                  <img className="coin" src={img(m.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")} alt={m.flip ?? ""} title={m.flip ?? ""} />
                   <div className="match__buttons">
                     <span className="tag">Done</span>
                     <button className="btn btn--ghost" onClick={() => onView(m)}>

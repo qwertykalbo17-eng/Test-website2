@@ -54,7 +54,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
             <Avatar name={match.creator_name} state={finished ? (match.winner === "creator" ? "winner" : "loser") : undefined} />
             <img
               className="fighter__side"
-              src={img(match.creator_side === "Heads" ? "heads.webp" : "tails.webp")}
+              src={img(match.creator_side === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
               alt={match.creator_side}
             />
             <div className="fighter__name">{match.creator_name}</div>
@@ -73,7 +73,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
               <>
                 <img
                   className="stage__result"
-                  src={img(match.flip === "Heads" ? "heads.webp" : "tails.webp")}
+                  src={img(match.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
                   alt={match.flip ?? ""}
                 />
                 <p className="stage__text">
@@ -88,7 +88,7 @@ export default function MatchViewModal({ match, userId, busy, onClose, onJoin, o
             {isOpen ? <div className="hist-avatar is-waiting">?</div> : <Avatar name={joinerName} bot={match.is_bot} state={finished ? (match.winner === "joiner" ? "winner" : "loser") : undefined} />}
             <img
               className="fighter__side"
-              src={img(joinerSide === "Heads" ? "heads.webp" : "tails.webp")}
+              src={img(joinerSide === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
               alt={joinerSide}
             />
             <div className={`fighter__name ${isOpen ? "muted" : ""}`}>{joinerName}</div>

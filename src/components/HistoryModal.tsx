@@ -78,7 +78,7 @@ export default function HistoryModal({ open, userId, onClose }: Props) {
 
                 <img
                   className="coin"
-                  src={img(m.flip === "Heads" ? "heads.webp" : "tails.webp")}
+                  src={img(m.flip === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
                   alt={m.flip ?? ""}
                   title={m.flip ?? ""}
                 />

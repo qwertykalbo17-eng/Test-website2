@@ -46,7 +46,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
             <Avatar name={match.creator_name} />
             <img
               className="fighter__side"
-              src={img(creatorSide === "Heads" ? "heads.webp" : "tails.webp")}
+              src={img(creatorSide === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
               alt={creatorSide}
             />
             <div className="fighter__name">{match.creator_name}</div>
@@ -73,7 +73,7 @@ export default function BattleModal({ match, userId, onFinish }: Props) {
             <Avatar name={joinerName} bot={match.is_bot} />
             <img
               className="fighter__side"
-              src={img(joinerSide === "Heads" ? "heads.webp" : "tails.webp")}
+              src={img(joinerSide === "Heads" ? "xmas2026heads.png" : "xmas2026tails.png")}
               alt={joinerSide}
             />
             <div className="fighter__name">{joinerName}</div>
